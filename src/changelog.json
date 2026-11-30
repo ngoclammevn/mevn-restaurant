@@ -1,5 +1,11 @@
 [
   {
+    "date": "2026-11-30",
+    "changes": [
+      "Có nút Xóa đơn trong danh sách Mọi người đã đặt: xóa được đơn của bạn khi menu chưa chốt, đã chốt thì không xóa được."
+    ]
+  },
+  {
     "date": "2026-11-13",
     "changes": [
       "Trang menu có nút Chuyển khoản ngay trên đơn chưa trả của bạn, kèm dòng tổng: đã trả bao nhiêu đơn, còn thiếu bao nhiêu tiền.",

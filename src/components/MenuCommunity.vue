@@ -10,11 +10,14 @@ import Avatar from './ui/Avatar.vue'
 const props = defineProps({ menu: { type: Object, required: true } })
 const emit = defineEmits(['changed'])
 const { user } = useUser(), api = usePickup(), notifications = useSlackNotifications()
-const { togglePaid } = useOrders()
+const { togglePaid, deleteOrder } = useOrders()
 const pickup = ref(null), busy = ref(false), error = ref('')
 // Đơn của chính mình đang mở popup chuyển khoản; cùng điều kiện nút "Chuyển khoản" ở Đơn của tôi.
 const payOrder = ref(null), paying = ref(false), payError = ref('')
 const canPay = order => order.user_id === user.value?.id && !order.is_paid && props.menu.payment_mode !== 'sponsored'
+// Chỉ chủ đơn xóa được, và chỉ khi menu chưa chốt (RLS cũng chặn ở server).
+const canDelete = order => order.user_id === user.value?.id && !props.menu.is_closed && !props.menu.archived_at
+const deleting = ref(''), deleteError = ref('')
 const orders = computed(() => props.menu.orders ?? [])
 const people = computed(() => new Set(orders.value.map(o => o.user_id)).size)
 // Dòng tổng thanh toán: đơn chưa có giá không cộng vào số tiền còn thiếu, đếm riêng.
@@ -62,6 +65,14 @@ async function markReceived() {
   } catch { if (current === generation) error.value = 'Chưa cập nhật được lượt lấy cơm. Tải lại rồi thử lại.' }
   finally { busy.value = false }
 }
+async function remove(order) {
+  if (deleting.value || !confirm('Xóa đơn này? Không hoàn tác được.')) return
+  deleting.value = order.id; deleteError.value = ''
+  const result = await deleteOrder(order.id).catch(error => ({ error }))
+  deleting.value = ''
+  if (result.error) { deleteError.value = result.error.message || 'Chưa xóa được đơn. Thử lại.'; return }
+  emit('changed')
+}
 async function paid() {
   if (paying.value || !payOrder.value) return
   paying.value = true; payError.value = ''
@@ -84,6 +95,7 @@ async function paid() {
         <p>{{ order.item_text.split('\n').join(' · ') }}<span v-if="managedOrderAmount(menu, order) !== null"> · {{ Number(managedOrderAmount(menu, order)).toLocaleString('vi-VN') }}đ</span></p>
         <p v-if="order.note" class="meta">{{ order.note }}</p>
         <AppButton v-if="canPay(order)" size="sm" @click="payOrder = order; payError = ''">Chuyển khoản</AppButton>
+        <AppButton v-if="canDelete(order)" size="sm" variant="ghost" :loading="deleting === order.id" @click="remove(order)">Xóa đơn</AppButton>
         <AppButton v-if="canReceive && order.user_id === assigned.primary_user_id && firstOrderIds.has(order.id)" size="sm" :loading="busy" @click="markReceived">Đã lấy cơm</AppButton>
       </div>
       <span v-if="menu.payment_mode === 'sponsored'" class="badge">Được mời</span><PaidStamp v-else :paid="order.is_paid" />
@@ -91,6 +103,7 @@ async function paid() {
     <AppButton v-if="canReceive && !pickerHasOrder" size="sm" :loading="busy" @click="markReceived">Đã lấy cơm</AppButton>
     <p v-if="!orders.length" class="meta">Chưa có ai đặt.</p>
     <PaymentQRModal v-if="payOrder" :order="payOrder" :poster="menu.poster" :menu="menu" :menu-date="menu.menu_date" :loading="paying" :error="payError" @close="!paying && (payOrder = null)" @paid="paid" />
+    <p v-if="deleteError" class="alert" role="alert">{{ deleteError }}</p>
     <p v-if="error" class="alert" role="alert">{{ error }} <button type="button" @click="load">Thử lại</button></p>
   </section>
 </template>

@@ -61,6 +61,16 @@ export function useOrders() {
       .single())
   }
 
+  // RLS orders_delete chỉ cho chủ đơn xóa khi menu chưa chốt; ngược lại 0 dòng bị xóa → báo lỗi.
+  async function deleteOrder(orderId) {
+    const uid = user.value?.id
+    if (!uid) return signedOut()
+    const { data, error } = await sb.from('orders').delete().eq('id', orderId).eq('user_id', uid).select('id')
+    if (user.value?.id !== uid) return signedOut()
+    if (error) return { data: null, error: new Error('Chưa xóa được đơn. Thử lại.') }
+    return data?.length ? { data: data[0], error: null } : { data: null, error: new Error('Đơn đã chốt hoặc không còn tồn tại, không thể xóa.') }
+  }
+
   async function listMyOrders({ from, to, unpaidOnly = false, offset, limit } = {}) {
     const uid = user.value?.id
     if (!uid) return signedOut()
@@ -90,5 +100,5 @@ export function useOrders() {
     return listMyOrders({ ...range, unpaidOnly: true })
   }
 
-  return { createOrder, updateOrder, togglePaid, listMyOrders, listMyUnpaidOrders, listProfiles }
+  return { createOrder, updateOrder, deleteOrder, togglePaid, listMyOrders, listMyUnpaidOrders, listProfiles }
 }

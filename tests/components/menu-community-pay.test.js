@@ -1,11 +1,11 @@
 import { afterEach, expect, test, vi } from 'vitest'
 import { mountHost, hostFind, hostText } from '../helpers/vue-host.js'
-const toggled = []
+const toggled = [], deleted = []
 vi.mock('@clerk/vue', async () => { const { ref } = await import('vue'); return { useUser: () => ({ user: ref({ id: 'me' }) }) } })
 vi.mock('../../src/composables/usePickup', () => ({ usePickup: () => ({ getPickup: async () => ({ data: null }) }) }))
 vi.mock('../../src/composables/useSlackNotifications', () => ({ useSlackNotifications: () => ({}) }))
 vi.mock('../../src/lib/manage-summary', () => ({ managedOrderAmount: (_menu, order) => order.price ?? null }))
-vi.mock('../../src/composables/useOrders', () => ({ useOrders: () => ({ togglePaid: async (id, value) => { toggled.push([id, value]); return { data: { is_paid: true } } } }) }))
+vi.mock('../../src/composables/useOrders', () => ({ useOrders: () => ({ deleteOrder: async id => { deleted.push(id); return { data: { id } } }, togglePaid: async (id, value) => { toggled.push([id, value]); return { data: { is_paid: true } } } }) }))
 vi.mock('../../src/components/ui/Avatar.vue', async () => { const { h } = await import('vue'); return { default: () => h('span') } })
 vi.mock('../../src/components/ui', async () => {
   const { h } = await import('vue')
@@ -18,8 +18,8 @@ vi.mock('../../src/components/ui', async () => {
 import MenuCommunity from '../../src/components/MenuCommunity.vue'
 const order = (id, user_id, is_paid = false) => ({ id, user_id, is_paid, item_text: 'Cơm gà', user: { full_name: user_id } })
 let host, changed = 0
-afterEach(() => { host?.unmount(); toggled.length = 0; changed = 0 })
-const mount = (orders, payment_mode = 'split') => { host = mountHost(MenuCommunity, { menu: { id: 'm', menu_date: '2026-11-13', payment_mode, orders }, onChanged: () => changed++ }) }
+afterEach(() => { host?.unmount(); toggled.length = 0; deleted.length = 0; changed = 0; vi.unstubAllGlobals() })
+const mount = (orders, payment_mode = 'split', is_closed = false) => { host = mountHost(MenuCommunity, { menu: { id: 'm', menu_date: '2026-11-13', payment_mode, is_closed, orders }, onChanged: () => changed++ }) }
 const buttons = () => { const found = []; hostFind(host.root, node => { if (node.tag === 'button' && hostText(node) === 'Chuyển khoản') found.push(node); return false }); return found }
 const flush = () => new Promise(resolve => setTimeout(resolve))
 
@@ -44,4 +44,23 @@ test('bữa được mời thì không có nút Chuyển khoản', () => {
   mount([order('c', 'me')], 'sponsored')
   expect(buttons().length).toBe(0)
   expect(hostText(host.root)).not.toContain('Đã trả')
+})
+
+const deleteButtons = () => { const found = []; hostFind(host.root, node => { if (node.tag === 'button' && hostText(node) === 'Xóa đơn') found.push(node); return false }); return found }
+
+test('xóa được đơn chưa chốt của chính mình sau khi xác nhận; hủy xác nhận thì không xóa', async () => {
+  mount([order('a', 'other'), order('b', 'me')])
+  expect(deleteButtons().length).toBe(1)
+  vi.stubGlobal('confirm', () => false)
+  deleteButtons()[0].props.onClick(); await flush()
+  expect(deleted).toEqual([])
+  vi.stubGlobal('confirm', () => true)
+  deleteButtons()[0].props.onClick(); await flush()
+  expect(deleted).toEqual(['b'])
+  expect(changed).toBe(1)
+})
+
+test('menu đã chốt thì không có nút Xóa đơn', () => {
+  mount([order('b', 'me')], 'split', true)
+  expect(deleteButtons().length).toBe(0)
 })
