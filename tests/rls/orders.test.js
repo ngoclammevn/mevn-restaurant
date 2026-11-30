@@ -78,6 +78,13 @@ describe('orders — is_paid (hợp đồng quan trọng nhất)', () => {
     expect(data.is_paid).toBe(false)
   })
 
+  it('chủ đơn xoá được đơn của mình khi menu chưa chốt', async () => {
+    await asUser(USER_A).from('orders').delete().eq('id', orderByA.id)
+
+    const { data } = await admin.from('orders').select('id').eq('id', orderByA.id)
+    expect(data.length).toBe(0)
+  })
+
   it('người khác KHÔNG xoá đơn của A', async () => {
     await asUser(USER_B).from('orders').delete().eq('id', orderByA.id)
 
