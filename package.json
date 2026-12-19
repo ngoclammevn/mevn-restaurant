@@ -40,7 +40,7 @@
     "@electric-sql/pglite": "0.5.8",
     "@vitejs/plugin-vue": "^6.0.6",
     "jsonwebtoken": "^9.0.3",
-    "typescript": "^6.0.3",
+    "typescript": "^7.1.2",
     "vite": "^8.0.12",
     "vitest": "^4.1.9",
     "ws": "^8.21.0"
