@@ -12,6 +12,7 @@
     "preview": "vite preview",
     "test": "vitest run tests/rls",
     "test:unit": "vitest run tests/unit",
+    "test:components": "vitest run tests/components --environment ./tests/helpers/vue-host-environment.js",
     "test:db": "node tests/database/run-embedded.mjs",
     "test:watch": "vitest tests/rls"
   },
