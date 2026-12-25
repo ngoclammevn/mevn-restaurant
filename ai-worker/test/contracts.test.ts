@@ -171,12 +171,20 @@ function runtime(infer: SuggestionRuntime['infer']): { runtime: SuggestionRuntim
   }
 }
 const dishes: Dish[] = [{ id: ITEM, name: 'Gà nướng', category: 'Món chính' }, { id: OTHER, name: 'Canh rau', category: 'Canh' }]
+function chat(content: string | null) {
+  return { choices: [{ index: 0, finish_reason: 'stop', message: { role: 'assistant', content } }] }
+}
+
+function modelJson(count = 2): string {
+  return JSON.stringify({ suggestions: Array.from({ length: count }, (_, index) => { const labels = fallbackLabels(dishes[index % dishes.length].name); return { index, positive: labels.filter((_, i) => i % 2 === 0), negative: labels.filter((_, i) => i % 2 === 1) } }) })
+}
+
 function modelResult(count = 2): unknown {
-  return { response: JSON.stringify({ suggestions: Array.from({ length: count }, (_, index) => { const labels = fallbackLabels(dishes[index % dishes.length].name); return { index, positive: labels.filter((_, i) => i % 2 === 0), negative: labels.filter((_, i) => i % 2 === 1) } }) }) }
+  return chat(modelJson(count))
 }
 
 test('provider quota, invalid output and timeout preserve fallback mapping', async () => {
-  for (const infer of [async () => { throw new Error('quota') }, async () => ({ response: '{bad json' }), async () => ({ response: JSON.stringify({ suggestions: [{ index: 99, positive: ['A', 'B'], negative: ['C', 'D'] }] }) })]) {
+  for (const infer of [async () => { throw new Error('quota') }, async () => chat('{bad json'), async () => chat(null), async () => ({ choices: [] }), async () => ({ response: modelJson() }), async () => chat(JSON.stringify({ suggestions: [{ index: 99, positive: ['A', 'B'], negative: ['C', 'D'] }] }))]) {
     const { runtime: rt } = runtime(infer)
     assert.deepEqual(await generateSuggestions(dishes, 'https://service.example.test', rt), dishes.map(dish => ({ order_item_id: dish.id, labels: fallbackLabels(dish.name), source: 'fallback' })))
   }
@@ -201,10 +209,11 @@ test('valid balanced labels cache via waitUntil; cache is independent of item ID
 
 test('strict output rejects duplicate labels, missing indexes, long labels and markup', () => {
   for (const value of ['<img>', 'a'.repeat(49), 'Hơi mặn\n', 'Thịt mềm']) {
-    const valid = JSON.parse((modelResult(1) as { response: string }).response); valid.suggestions[0].negative[0] = value
-    assert.throws(() => parseModelResult({ response: JSON.stringify(valid) }, 1))
+    const valid = JSON.parse(modelJson(1)); valid.suggestions[0].negative[0] = value
+    assert.throws(() => parseModelResult(chat(JSON.stringify(valid)), 1))
   }
   assert.throws(() => parseModelResult(modelResult(1), 2))
+  assert.deepEqual(parseModelResult(chat('```json\n' + modelJson(1) + '\n```\n'), 1), parseModelResult(modelResult(1), 1))
 })
 
 test('health, unconfigured service, CORS and missing bearer have explicit statuses', async () => {
