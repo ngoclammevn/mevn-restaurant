@@ -22,15 +22,25 @@ export function useOrders() {
   const { user } = useUser()
   const sb = useSupabaseClient()
 
+  let pendingOrder = null
+
   // user_id optional: pass another person's id to order on their behalf.
   // RLS orders_insert is relaxed to allow this (trusted group <25).
+  // Gửi lại cùng nội dung dùng lại id cũ, nên mất phản hồi mạng không tạo ra hai đơn.
   async function createOrder({ menu_id, item_text, note = null, user_id = null, menu_item_ids }) {
     if (!user.value?.id) return signedOut()
     const uid = user_id ?? user.value.id
-    return orderResult(await sb.from('orders')
-      .insert({ menu_id, user_id: uid, item_text, note, ...(menu_item_ids !== undefined ? { menu_item_ids } : {}) })
-      .select(ORDER_SELECT)
-      .single())
+    const row = { menu_id, user_id: uid, item_text, note, ...(menu_item_ids !== undefined ? { menu_item_ids } : {}) }
+    const key = JSON.stringify([user.value.id, row])
+    if (pendingOrder?.key !== key) pendingOrder = { key, id: crypto.randomUUID() }
+    const { id } = pendingOrder
+    let result = await sb.from('orders').insert({ id, ...row }).select(ORDER_SELECT).single()
+    if (result.error) {
+      const saved = await sb.from('orders').select(ORDER_SELECT).eq('id', id).retry(false).maybeSingle()
+      if (saved.data) result = saved
+    }
+    if (!result.error) pendingOrder = null
+    return orderResult(result)
   }
 
   async function listProfiles() {
