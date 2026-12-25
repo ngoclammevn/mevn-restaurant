@@ -181,7 +181,9 @@ export function useDashboard() {
     let totalOrders = 0
     let paidOrders = 0
     let unpaidOrders = 0
-    let totalAmount = 0 // Tổng tiền đã chi (tổng giá trị các suất đặt trên menu)
+    let vendorAmount = 0 // Tổng tiền đã chi (giá quán của mọi suất đã biết giá, gồm cả suất được mời)
+    let unknownPriceCount = 0
+    let totalAmount = 0 // Tổng tiền cần thu (không gồm suất được mời)
     let paidAmount = 0  // Tổng tiền đã thu (các đơn đã chuyển khoản)
     let unpaidAmount = 0 // Tổng tiền chưa thu (các đơn chưa chuyển khoản)
     let pricedOrdersCount = 0
@@ -195,6 +197,7 @@ export function useDashboard() {
       const orders = menu.orders ?? []
       let menuPaid = 0
       let menuAmount = 0
+      let menuVendorAmount = 0
       let menuPaidAmount = 0
       let menuHasPrice = false
 
@@ -207,7 +210,12 @@ export function useDashboard() {
           unpaidOrders++
         }
 
-        const price=orderSettlement(menu,o).amountDue, lines=orderPriceItems(menu,o).map(item=>({name:item.name,price:item.unitPrice}))
+        const settlement=orderSettlement(menu,o), price=settlement.amountDue, lines=orderPriceItems(menu,o).map(item=>({name:item.name,price:item.unitPrice}))
+        if (settlement.vendorAmount == null) unknownPriceCount++
+        else {
+          vendorAmount += settlement.vendorAmount
+          menuVendorAmount += settlement.vendorAmount
+        }
         if (price != null) {
           pricedOrdersCount++
           totalAmount += price
@@ -278,6 +286,7 @@ export function useDashboard() {
         paidOrders: menuPaid,
         unpaidOrders: orders.filter(order=>isOutstanding(menu,order)).length,
         totalAmount: menuAmount,
+        vendorAmount: menuVendorAmount,
         paidAmount: menuPaidAmount,
         hasPrice: menuHasPrice,
       })
@@ -300,9 +309,11 @@ export function useDashboard() {
           totalOrders,
           paidOrders,
           unpaidOrders,
-          paidRate: totalOrders > 0 ? Math.round((paidOrders / totalOrders) * 100) : 0,
+          paidRate: paidOrders + unpaidOrders > 0 ? Math.round((paidOrders / (paidOrders + unpaidOrders)) * 100) : 0,
           amountCollectedRate: totalAmount > 0 ? Math.round((paidAmount / totalAmount) * 100) : 0,
           uniqueMembers: memberMap.size,
+          vendorAmount,
+          unknownPriceCount,
           totalAmount,
           paidAmount,
           unpaidAmount,
