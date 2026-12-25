@@ -43,6 +43,13 @@ export function useOrders() {
     return orderResult(result)
   }
 
+  // Menu tải lại đã có đơn đang chờ thì đơn đó xong; bỏ id để lần đặt sau là đơn mới.
+  function settlePendingOrder(orders) {
+    if (!pendingOrder || !orders?.some(order => order.id === pendingOrder.id && order.placed_by === user.value?.id)) return false
+    pendingOrder = null
+    return true
+  }
+
   async function listProfiles() {
     if (!user.value?.id) return signedOut()
     return sb.from('profiles').select(PROFILE_AVATAR_FIELDS).order('full_name')
@@ -110,5 +117,5 @@ export function useOrders() {
     return listMyOrders({ ...range, unpaidOnly: true })
   }
 
-  return { createOrder, updateOrder, deleteOrder, togglePaid, listMyOrders, listMyUnpaidOrders, listProfiles }
+  return { createOrder, settlePendingOrder, updateOrder, deleteOrder, togglePaid, listMyOrders, listMyUnpaidOrders, listProfiles }
 }

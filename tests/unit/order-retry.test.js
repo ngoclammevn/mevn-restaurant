@@ -44,3 +44,15 @@ it('máy chủ từ chối thì giữ nguyên lỗi', async () => {
   state.reject = { code: 'P0001', message: 'Đơn đã chốt' }
   expect((await useOrders().createOrder(order)).error).toBe(state.reject)
 })
+it('menu tải lại đã có đơn đang chờ: bỏ id cũ, đặt thêm đơn y hệt thì tạo đơn mới', async () => {
+  Object.assign(state, { dropReplies: 1, offline: true })
+  const { createOrder, settlePendingOrder } = useOrders()
+  await createOrder(order)
+  const saved = { ...state.rows[0], placed_by: 'me' }
+  expect(settlePendingOrder([])).toBe(false)
+  expect(settlePendingOrder([{ ...saved, placed_by: 'other' }])).toBe(false)
+  expect(settlePendingOrder([saved])).toBe(true)
+  expect(settlePendingOrder([saved])).toBe(false)
+  await createOrder(order)
+  expect(state.rows).toHaveLength(2)
+})
