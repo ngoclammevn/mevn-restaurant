@@ -30,7 +30,7 @@ npm ci
 npx wrangler --version
 ```
 
-`npm ci` đọc `ai-worker/package-lock.json` và cài cả **Wrangler đã pin** của dự án (hiện là 4.147.0). Không cần cài Wrangler toàn máy, không chạy `npm install wrangler@latest` để phát hành. Nếu `npx` hỏi tải thêm Wrangler mới, dừng và kiểm `npm ci`/thư mục hiện tại. Không copy riêng `ai-worker/` ra khỏi repo vì Worker còn import từ `shared/`.
+`npm ci` đọc `ai-worker/package-lock.json` và cài cả **Wrangler đã pin** của dự án (hiện là 4.177.0). Không cần cài Wrangler toàn máy, không chạy `npm install wrangler@latest` để phát hành. Nếu `npx` hỏi tải thêm Wrangler mới, dừng và kiểm `npm ci`/thư mục hiện tại. Không copy riêng `ai-worker/` ra khỏi repo vì Worker còn import từ `shared/`.
 
 Wrangler là CLI của Cloudflare: từ terminal mình sẽ đăng nhập, kiểm tài khoản, kiểm cấu hình, nhập secret rồi deploy. Phần 5 hướng dẫn từng bước; các lệnh trong tài liệu là `git`, `npm`, `npx` và Supabase CLI thông thường. [Cài và chạy Wrangler trong project](https://developers.cloudflare.com/workers/wrangler/install-and-update/)
 
