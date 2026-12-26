@@ -5,9 +5,9 @@ export async function seedProfiles(users) {
   await admin.from('profiles').upsert(users, { onConflict: 'id' })
 }
 
-// Clean up all test data between tests
+// Clean up the user_test_* rows between tests
 export async function cleanAll() {
-  await admin.from('orders').delete().neq('id', '00000000-0000-0000-0000-000000000000')
-  await admin.from('menus').delete().neq('id', '00000000-0000-0000-0000-000000000000')
-  await admin.from('profiles').delete().neq('id', '')
+  await admin.from('orders').delete().like('user_id', 'user_test_%')
+  await admin.from('menus').delete().like('poster_id', 'user_test_%')
+  await admin.from('profiles').delete().like('id', 'user_test_%')
 }

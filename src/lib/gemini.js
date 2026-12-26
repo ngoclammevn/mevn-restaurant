@@ -33,8 +33,8 @@ export async function extractStructuredMenu(base64Image, token) {
     body: JSON.stringify({ image: base64Image })
   })
   if (!res.ok) {
-    const err = await res.json().catch(() => ({ error: res.statusText }))
-    throw new Error(err.error || 'OCR thất bại')
+    const { error } = await res.json().catch(() => ({}))
+    throw Object.assign(new Error('ocr_failed'), { serverMessage: typeof error === 'string' ? error : '' })
   }
   const { dishes } = await res.json()
   return dishes

@@ -19,7 +19,7 @@ npm ci
 npx wrangler --version
 ```
 
-`npm ci` cài Wrangler theo lockfile của package, hiện là 4.147.0. Không cần cài Wrangler toàn máy. Nếu `npx` hỏi tải thêm Wrangler, kiểm lại thư mục và kết quả `npm ci` trước; không nâng lên `latest` giữa đợt Deploy.
+`npm ci` cài Wrangler theo lockfile của package, hiện là 4.177.0. Không cần cài Wrangler toàn máy. Nếu `npx` hỏi tải thêm Wrangler, kiểm lại thư mục và kết quả `npm ci` trước; không nâng lên `latest` giữa đợt Deploy.
 
 Chỉ để chạy local, copy `.dev.vars.example` sang `.dev.vars` khi file chưa tồn tại, rồi điền cấu hình local/test:
 
@@ -141,7 +141,7 @@ JWKS fetch không theo redirect và không gửi credential. Giới hạn body l
 
 ## AI, Cache và quota Free
 
-Model hiện tại là [`@cf/meta/llama-3.1-8b-instruct-fp8`](https://developers.cloudflare.com/workers-ai/models/llama-3.1-8b-instruct-fp8/). Prompt chỉ chứa tên món (tối đa 120 ký tự), category (48 ký tự) và batch index tạm. Worker coi các trường này là dữ liệu không đáng tin cậy. Prompt không chứa ghi chú riêng, token, ID, tên quán hay ảnh.
+Model hiện tại là [`@cf/google/gemma-4-26b-a4b-it`](https://developers.cloudflare.com/workers-ai/models/gemma-4-26b-a4b-it/), đã tắt phần suy luận. Prompt chỉ chứa tên món (tối đa 120 ký tự), category (48 ký tự) và batch index tạm. Worker coi các trường này là dữ liệu không đáng tin cậy. Prompt không chứa ghi chú riêng, token, ID, tên quán hay ảnh.
 
 Mỗi batch gợi ý hai cảm nhận tích cực và hai cảm nhận tiêu cực cho mỗi món chưa có Cache; timeout inference là 8 giây, tối đa 2.048 output tokens. Parser từ chối sai cấu trúc, thiếu/trùng index, label không an toàn/quá dài/trùng và danh sách không cân bằng. JSON đúng cấu trúc chưa chứng minh chất lượng cảm nhận.
 

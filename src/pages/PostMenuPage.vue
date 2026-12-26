@@ -95,7 +95,7 @@ async function reuse(id) {
     const parsed = parseMenuNote(menu.note)
     note.value = parsed?.notes ?? menu.note ?? ''
     postMode.value = parsed ? 'structured' : 'plain'
-    dishes.value = parsed ? menuDishes(menu).map(({id, menu_id, position, ...dish}) => ({...dish, available:true})) : null
+    dishes.value = parsed ? menuDishes(menu).map(({id, menu_id, position, ...dish}) => ({...dish, price:dish.price || null, priceUnread:dish.price === 0, available:true})) : null
     if (menu.image_url) {
       const request = new AbortController(); reuseController = request
       const timeout = setTimeout(() => request.abort(), 10000)
@@ -160,9 +160,13 @@ async function readImage() {
     const parsed = await Promise.race([session.value?.getToken().then(token => extractStructuredMenu(compressed, token)), new Promise((_, reject) => { timeout = setTimeout(() => reject(new Error('timeout')), 35000) })])
     if (current !== generation || user.value?.id !== account) return
     if (!parsed?.length) throw new Error('empty')
-    dishes.value = parsed.map(d => ({ ...d, available: true })); priceDrafts.value={}
+    dishes.value = parsed.map(d => ({ ...d, price: d.price || null, priceUnread: !d.price, available: true })); priceDrafts.value={}
     await nextTick(); document.getElementById('post-content')?.focus()
-  } catch { if (current === generation && user.value?.id === account) error.value = 'Chưa đọc được ảnh. Thử lại hoặc bỏ chọn đọc ảnh để đăng ảnh và nội dung chữ.' }
+  } catch (failure) {
+    if (current === generation && user.value?.id === account) error.value = failure.serverMessage
+      ? `${failure.serverMessage} Bạn cũng có thể bỏ chọn đọc ảnh để đăng ảnh và nội dung chữ.`
+      : 'Chưa đọc được ảnh. Thử lại hoặc bỏ chọn đọc ảnh để đăng ảnh và nội dung chữ.'
+  }
   finally { clearTimeout(timeout); if (current === generation && user.value?.id === account) { posting.value = false; status.value = '' } }
 }
 async function publishMenu() {
@@ -170,7 +174,7 @@ async function publishMenu() {
   const account = user.value.id, current = generation, requestedReminder=reminderAt.value
   posting.value = true; error.value = ''; status.value = imageFile.value ? 'Đang tải ảnh và đăng menu…' : 'Đang đăng menu…'
   try {
-    const result = await createMenu({ title:title.value, menu_date:menuDate.value, restaurant_id:restaurantId.value || null, note:dishes.value !== null ? serializeMenu(dishes.value, note.value.trim()) : note.value.trim() || null, imageFile:imageFile.value,payment_mode:paymentMode.value,sponsor_reason:sponsorReason.value.trim() || null })
+    const result = await createMenu({ title:title.value, menu_date:menuDate.value, restaurant_id:restaurantId.value || null, note:dishes.value !== null ? serializeMenu(dishes.value.map(({priceUnread, ...dish}) => dish), note.value.trim()) : note.value.trim() || null, imageFile:imageFile.value,payment_mode:paymentMode.value,sponsor_reason:sponsorReason.value.trim() || null })
     if (current !== generation || user.value?.id !== account) return
     if (result.error || !result.data?.id) throw result.error || new Error('missing_menu')
     createdId.value = result.data.id; showPreview.value = false; ready = false;notificationWarning.value=''
@@ -223,8 +227,9 @@ async function copyLink() {
                 <div class="post-dish-head" aria-hidden="true"><span>Tên món</span><span>Giá / suất (đồng)</span><span></span></div>
                 <div v-for="(dish,index) in dishes || []" :key="dish.id || index" class="post-edit-row">
                   <div class="field dish-name-field"><GlassInput :label="`Món ${index+1}`" :id="`post-dish-name-${index}`" v-model="dish.name" placeholder="Tên món" maxlength="240" :disabled="posting" /></div>
-                  <div class="field dish-price-field"><GlassInput :label="`Giá / suất · món ${index+1}`" :id="`post-dish-price-${index}`" :model-value="dishPriceText(dish,index)" placeholder="Chưa rõ" inputmode="numeric" autocomplete="off" :disabled="posting" @update:model-value="setDishPrice(index,$event)" @blur="finishDishPrice(index)" /></div>
+                  <div class="field dish-price-field"><GlassInput :label="`Giá / suất · món ${index+1}`" :id="`post-dish-price-${index}`" :model-value="dishPriceText(dish,index)" placeholder="Chưa rõ" :aria-describedby="dish.priceUnread && dish.price == null ? `post-dish-price-warning-${index}` : null" inputmode="numeric" autocomplete="off" :disabled="posting" @update:model-value="setDishPrice(index,$event)" @blur="finishDishPrice(index)" /></div>
                   <AppButton class="delete-row" variant="ghost" :disabled="posting" :aria-label="`Xóa món ${dish.name || index+1}`" @click="removeDish(index)">×</AppButton>
+                  <p v-if="dish.priceUnread && dish.price == null" :id="`post-dish-price-warning-${index}`" class="field-error dish-price-warning">Món này chưa có giá. Để trống nếu chưa rõ, món miễn phí thì nhập 0.</p>
                 </div>
                 <div class="post-add-row"><AppButton id="post-add-row" variant="ghost" :disabled="posting" @click="addDish">+ Thêm món</AppButton></div>
               </div>
@@ -273,6 +278,7 @@ async function copyLink() {
 .post-edit-row .glass-input-host :deep(input) { min-height:46px; }
 .post-edit-row .delete-row { width:44px; height:44px; padding:0; font-size:25px; font-weight:500; border-color:transparent; color:var(--ink-soft); }
 .post-edit-row .delete-row:hover:not(:disabled) { color:var(--unpaid-ink,var(--accent)); background:var(--accent-soft); }
+.post-edit-row .dish-price-warning { grid-column:1 / -1; margin:0; }
 .post-add-row { border-top:1px solid var(--line); padding:10px 12px; }
 .post-add-row :deep(.btn) { color:var(--primary-ink); border-color:transparent; padding:8px 10px; }
 .post-upload { border:1px solid var(--line); border-radius:10px; background:var(--bg-tint); padding:18px; margin:18px 0; min-width:0; }

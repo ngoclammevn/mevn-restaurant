@@ -27,7 +27,7 @@ const seasonalUnlockPulse = useMascotEggUnlockPulse()
 const seasonalStyle = { '--season-accent': seasonalTheme.accent, '--season-surface': seasonalTheme.surface }
 const { user } = useUser()
 const { getMenu, setMenuClosed } = useMenus()
-const { createOrder, updateOrder, listProfiles } = useOrders()
+const { createOrder, settlePendingOrder, updateOrder, listProfiles } = useOrders()
 const { listDishes } = useCatalog()
 const { listRestaurantReviews, listDishReviews } = useReviews()
 const presence = useAppPresence()
@@ -63,7 +63,7 @@ const selectedDishes = computed(() => Object.values(selected.value))
 const total = computed(() => menu.value?.payment_mode==='sponsored' ? 0 : selectedDishes.value.length && selectedDishes.value.every(d => d.price != null && d.price !== '' && Number.isFinite(Number(d.price))) ? selectedDishes.value.reduce((sum, d) => sum + Number(d.price), 0) : null)
 const canSave = computed(() => structured.value ? selectedDishes.value.length > 0 : itemText.value.trim().length > 0)
 const draftKey = computed(() => user.value?.id && menu.value ? `lunch-order-v2:${user.value.id}:${menu.value.id}` : null)
-let generation = 0, feedbackGeneration = 0, refreshGeneration = 0, restoring = false, refreshTimer
+let generation = 0, feedbackGeneration = 0, refreshGeneration = 0, restoring = false, refreshTimer, sentOrder
 function resetForm() { additionalOrder.value = false; selected.value = Object.create(null); itemText.value = ''; note.value = ''; recipient.value = ''; editing.value = null; actionError.value = '' }
 async function load(guestDraft = null) {
   const current = ++generation; clearTimeout(refreshTimer); feedbackGeneration++; refreshGeneration++; restoring = true; resetForm(); showConfirm.value = false; feedbackDish.value = null; busy.value = false; copied.value = false; zoomImage.value = false; showSignIn.value = false; presence.clearMenuDraft(); menu.value = null; profiles.value = []; ratings.value = []; recentReviews.value = []; feedbackBatchError.value = ''; error.value = ''; loading.value = true
@@ -183,6 +183,11 @@ function startEdit(id) {
   nextTick(() => document.getElementById('order-form')?.scrollIntoView({behavior:'smooth', block:'center'}))
 }
 function cancelEdit() { resetForm(); router.replace({ path:route.path, query:{} }) }
+function orderPayload() {
+  const payload = { item_text:structured.value ? selectedDishes.value.map(d => d.name).join('\n') : itemText.value.trim(), note:note.value.trim() || null }
+  if (structured.value && selectedDishes.value.every(d => d.id)) payload.menu_item_ids = selectedDishes.value.map(d => d.id)
+  return payload
+}
 async function submit() {
   if (!user.value) { showSignIn.value = true; return }
   if (!menu.value || busy.value || !canSave.value) return
@@ -193,8 +198,8 @@ async function submit() {
   const account = user.value.id, menuId = menu.value.id, current = generation
   busy.value = true; actionError.value = ''
   try {
-    const payload = { item_text:structured.value ? selectedDishes.value.map(d => d.name).join('\n') : itemText.value.trim(), note:note.value.trim() || null }
-    if (structured.value && selectedDishes.value.every(d => d.id)) payload.menu_item_ids = selectedDishes.value.map(d => d.id)
+    const payload = orderPayload()
+    if (!editing.value) sentOrder = JSON.stringify([recipient.value, payload])
     const result = editing.value ? await updateOrder({id:editing.value, ...payload}) : await createOrder({menu_id:menuId, user_id:recipient.value || null, ...payload})
     if (current !== generation || user.value?.id !== account || menu.value?.id !== menuId) return
     if (result.error) {
@@ -202,17 +207,31 @@ async function submit() {
       if (current === generation && user.value?.id === account && menu.value?.id === menuId && refreshed.data) menu.value = normalizeMenu(refreshed.data)
       throw result.error
     }
-    const pickupSaved=await pickupForm.value?.save()
-    if(current!==generation || user.value?.id!==account || menu.value?.id!==menuId)return
-    pickupWarning.value=pickupSaved===false?'Đơn đã lưu. Thông tin lấy cơm chưa lưu; mở Sửa món để thử lại.':''
-    try { sessionStorage.removeItem(draftKey.value) } catch {}
-    const wasEditing = !!editing.value
-    showConfirm.value = false; presence.notifyOrderChanged(menuId); resetForm(); await router.replace({path:route.path, query:{}}); if (current !== generation || user.value?.id !== account) return; await load()
-    if (user.value?.id !== account || menu.value?.id !== menuId) return
-    savedMessage.value = wasEditing ? 'Đã lưu thay đổi trong đơn.' : menu.value?.payment_mode==='sponsored'?'Đã đặt món. Bữa này được mời, bạn không cần trả tiền.':'Đã đặt món. Bạn tự đánh dấu đã trả sau khi chuyển khoản.'
+    await orderSaved()
   } catch { if (user.value?.id === account && menu.value?.id === menuId) actionError.value = menu.value?.is_closed ? 'Đơn đã chốt. Liên hệ người đăng menu nếu cần thay đổi món.' : 'Chưa lưu được đơn. Bạn vẫn còn các món đã chọn. Thử lại nhé.' }
   finally { if (current === generation) busy.value = false }
 }
+async function orderSaved() {
+  const account = user.value.id, menuId = menu.value.id, current = generation
+  const pickupSaved=await pickupForm.value?.save()
+  if(current!==generation || user.value?.id!==account || menu.value?.id!==menuId)return
+  pickupWarning.value=pickupSaved===false?'Đơn đã lưu. Thông tin lấy cơm chưa lưu; mở Sửa món để thử lại.':''
+  try { sessionStorage.removeItem(draftKey.value) } catch {}
+  const wasEditing = !!editing.value
+  showConfirm.value = false; presence.notifyOrderChanged(menuId); resetForm(); await router.replace({path:route.path, query:{}}); if (current !== generation || user.value?.id !== account) return; await load()
+  if (user.value?.id !== account || menu.value?.id !== menuId) return
+  savedMessage.value = wasEditing ? 'Đã lưu thay đổi trong đơn.' : menu.value?.payment_mode==='sponsored'?'Đã đặt món. Bữa này được mời, bạn không cần trả tiền.':'Đã đặt món. Bạn tự đánh dấu đã trả sau khi chuyển khoản.'
+}
+// Đơn báo lỗi vì mất mạng nhưng menu tải lại đã có: coi như đặt xong; nếu đang chọn món khác thì giữ nguyên.
+watch([() => menu.value?.orders, busy], async ([orders]) => {
+  if (busy.value || !settlePendingOrder(orders)) return
+  if (!editing.value) actionError.value = ''
+  if (editing.value || JSON.stringify([recipient.value, orderPayload()]) !== sentOrder) { savedMessage.value = 'Đơn bạn gửi trước đó đã được lưu.'; return }
+  const current = generation
+  busy.value = true
+  try { await orderSaved() }
+  finally { if (current === generation) busy.value = false }
+})
 async function closeOrdering(){return await coordination.value?.closeMenu() || false}
 async function reopenOrdering(){await coordination.value?.reopenMenu()}
 function coordinated(value){menu.value=normalizeMenu(value);presence.notifyOrderChanged(value.id)}

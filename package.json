@@ -10,10 +10,11 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "vitest run tests/rls",
+    "test": "vitest run tests/rls --no-file-parallelism",
     "test:unit": "vitest run tests/unit",
+    "test:components": "vitest run tests/components --environment ./tests/helpers/vue-host-environment.js",
     "test:db": "node tests/database/run-embedded.mjs",
-    "test:watch": "vitest tests/rls"
+    "test:watch": "vitest tests/rls --no-file-parallelism"
   },
   "dependencies": {
     "@clerk/localizations": "4.24.3",
@@ -44,5 +45,11 @@
     "vite": "^8.0.12",
     "vitest": "^4.1.9",
     "ws": "^8.21.0"
+  },
+  "overrides": {
+    "exceljs": {
+      "unzipper": "0.12.5",
+      "uuid": "^11.1.1"
+    }
   }
 }
