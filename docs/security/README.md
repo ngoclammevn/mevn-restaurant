@@ -38,7 +38,7 @@ Tests được chuẩn bị ở [`ai-worker/test/contracts.test.ts`](../../ai-wo
 - Public JWKS xác minh token offline, không kiểm thu hồi session ngay lập tức; token có thể còn dùng tới `exp`. Không thêm Clerk secret/webhook vì mục tiêu API không cần chúng.
 - Rate limit Worker là sau xác thực, theo Cloudflare location và không phải quota toàn cầu. Gọi sai token vẫn có thể gây public JWKS requests; không tuyên bố chống được tấn công volumetric hoặc đảm bảo miễn gián đoạn. Free plan/quota là hàng rào chi phí; không nâng gói tự động.
 - Allowlist origin, issuer, project URL, account ID, rate-limit namespaces, native auth provider và migration trên production chưa được xác nhận bằng task này. `/health` không kiểm các thiết lập đó.
-- **OCR cũ** ở [`api/ocr.js`](../../api/ocr.js) chưa có auth/rate limit như Worker và trả chi tiết lỗi provider. Worker này không bảo vệ endpoint OCR. Chuyển OCR/siết endpoint cũ cần công việc riêng đúng phạm vi; không coi toàn bộ hệ thống đã được audit chỉ vì đường AI mới được bảo vệ.
+- **OCR** ở [`api/ocr.js`](../../api/ocr.js) yêu cầu đăng nhập và giới hạn số ảnh mỗi giờ cho từng người; endpoint này chạy trên Vercel, không qua Worker.
 - Storage `menus` vẫn public; phạm vi guest/anonymous của dữ liệu nền cần xem đầy đủ migrations và provider hiện hành. RLS bảng catalog/review mới không thu hồi URL ảnh đã công khai.
 - Snapshot/tên món là dữ liệu do nhóm nhập; prompt không thể đảm bảo không bao giờ chứa tên người nếu người dùng tự đặt tên món như vậy. Worker không chủ động gửi các trường danh tính/ghi chú.
 

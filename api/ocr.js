@@ -1,3 +1,5 @@
+import { createClient } from '@supabase/supabase-js'
+
 const SYSTEM_PROMPT = `Bạn là trợ lý đắc lực chuyên số hóa thực đơn (menu) cơm trưa từ hình ảnh.
 Hãy quét hình ảnh thực đơn này, trích xuất tất cả các món ăn kèm giá tiền, phân loại chúng, ước lượng lượng calo tiêu thụ và giải thích ngắn gọn lượng calo đó của từng món.
 Định dạng trả về BẮT BUỘC phải là một đối tượng JSON hợp lệ có dạng:
@@ -55,6 +57,34 @@ function parseJsonFromText(text) {
     })
 }
 
+// Trả ID thành viên đang đăng nhập, null nếu chưa đăng nhập; báo lỗi khi không hỏi được Supabase.
+async function memberId(authorization) {
+  const token = /^Bearer (.+)$/.exec(authorization ?? '')?.[1]
+  let sub
+  try {
+    ({ sub } = JSON.parse(Buffer.from(token.split('.')[1], 'base64url')))
+  } catch {
+    return null
+  }
+  if (!sub) return null
+  const sb = createClient(process.env.VITE_SUPABASE_URL, process.env.VITE_SUPABASE_PUBLISHABLE_KEY, { accessToken: async () => token })
+  const { data, error, status } = await sb.from('profiles').select('id').eq('id', sub).abortSignal(AbortSignal.timeout(5000)).maybeSingle()
+  if (error && status !== 401) throw new Error('profiles_unavailable')
+  return data?.id === sub ? sub : null
+}
+
+const HOURLY_LIMIT = 10
+const recentCalls = new Map()
+
+// Giới hạn số ảnh mỗi giờ cho từng người.
+function overHourlyLimit(member) {
+  const now = Date.now()
+  const calls = (recentCalls.get(member) ?? []).filter(time => now - time < 3600000)
+  if (calls.length >= HOURLY_LIMIT) return true
+  recentCalls.set(member, [...calls, now])
+  return false
+}
+
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     res.status(405).json({ error: 'Method not allowed' })
@@ -67,9 +97,26 @@ export default async function handler(req, res) {
     return
   }
 
+  let member
+  try {
+    member = await memberId(req.headers.authorization)
+  } catch {
+    console.error('ocr_auth_unavailable')
+    res.status(503).json({ error: 'Chưa kiểm được tài khoản, thử lại sau ít phút.' })
+    return
+  }
+  if (!member) {
+    res.status(401).json({ error: 'Hãy đăng nhập để đọc ảnh menu.' })
+    return
+  }
+
   const { image } = req.body || {}
-  if (!image) {
+  if (!image || typeof image !== 'string') {
     res.status(400).json({ error: 'Missing image' })
+    return
+  }
+  if (overHourlyLimit(member)) {
+    res.status(429).json({ error: `Bạn đã đọc ${HOURLY_LIMIT} ảnh trong 1 giờ, thử lại sau hoặc nhập món bằng tay.` })
     return
   }
 
@@ -81,11 +128,11 @@ export default async function handler(req, res) {
 
   try {
     const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
+      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
       {
         method: 'POST',
         signal: controller.signal,
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
         body: JSON.stringify({
           contents: [{
             parts: [
@@ -100,8 +147,8 @@ export default async function handler(req, res) {
     clearTimeout(timeoutId)
 
     if (!response.ok) {
-      const errText = await response.text()
-      res.status(502).json({ error: `Gemini lỗi (${response.status}): ${errText}` })
+      console.error('ocr_provider_error', response.status)
+      res.status(502).json({ error: 'Dịch vụ đọc ảnh đang lỗi, thử lại sau.' })
       return
     }
 
@@ -119,7 +166,8 @@ export default async function handler(req, res) {
     if (err.name === 'AbortError') {
       res.status(504).json({ error: 'OCR quá thời gian (25 giây)' })
     } else {
-      res.status(500).json({ error: err.message })
+      console.error('ocr_failed', err.name)
+      res.status(500).json({ error: 'Chưa đọc được món trong ảnh.' })
     }
   }
 }

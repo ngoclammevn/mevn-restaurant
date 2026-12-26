@@ -1,6 +1,12 @@
 import { createClient } from '@supabase/supabase-js'
 import chromium from '@sparticuz/chromium-min'
-import puppeteer from 'puppeteer-core'
+import puppeteer, { TimeoutError } from 'puppeteer-core'
+import { escapeHtml } from '../src/lib/autolink.js'
+import { menuDishes } from '../src/lib/menu.js'
+
+const CLERK_IMAGES = 'https://img.clerk.com'
+const PAGE_ORIGINS = [CLERK_IMAGES, 'https://fonts.googleapis.com', 'https://fonts.gstatic.com']
+const RENDER_TIMEOUT_MS = 8000
 
 // ── Palettes ────────────────────────────────────────────────────────────────
 const PALETTES = [
@@ -35,7 +41,16 @@ function formatDate(dateStr) {
 }
 
 function fmt(v) {
-  return v == null ? '' : new Intl.NumberFormat('vi-VN').format(v) + 'đ'
+  return v == null || typeof v === 'object' ? '' : new Intl.NumberFormat('vi-VN').format(v) + 'đ'
+}
+
+function originOf(value) {
+  return URL.canParse(value) ? new URL(value).origin : null
+}
+
+// Ảnh menu nằm trong bucket `menus` của dự án.
+function isMenuImage(value) {
+  return originOf(value) === originOf(process.env.VITE_SUPABASE_URL) && new URL(value).pathname.startsWith('/storage/v1/object/public/menus/')
 }
 
 function truncate(str, n) {
@@ -91,17 +106,11 @@ function buildHTML(menu, dishes, orderCount, pal) {
   const dateStr = formatDate(menu.menu_date)
   const totalDishes = dishes.length
   const posterName = menu.poster?.full_name ?? ''
-  const posterAvatar = menu.poster?.avatar_url ?? null
+  const posterAvatar = originOf(menu.poster?.avatar_url) === CLERK_IMAGES ? new URL(menu.poster.avatar_url).href : null
   const posterInitials = posterName.split(' ').map(w => w[0]).filter(Boolean).slice(-2).join('').toUpperCase() || '?'
 
   // Group categories (max 3)
-  const catMap = {}
-  for (const d of dishes) {
-    const cat = d.category || 'Món ăn'
-    if (!catMap[cat]) catMap[cat] = []
-    catMap[cat].push(d)
-  }
-  const catEntries = Object.entries(catMap).slice(0, 3)
+  const catEntries = [...Map.groupBy(dishes, d => typeof d.category === 'string' && d.category || 'Món ăn')].slice(0, 3)
   const shownDishes = catEntries.reduce((s, [, ds]) => s + ds.length, 0)
   const teaserN = totalDishes - shownDishes
   const showTeaser = totalDishes > 12 && teaserN > 0
@@ -117,14 +126,14 @@ function buildHTML(menu, dishes, orderCount, pal) {
     const show3 = catDishes.slice(0, 3)
     const extra = catDishes.length - show3.length
     const dishLine = show3.map(d =>
-      `<span style="color:rgba(255,255,255,0.88)">${d.name}</span>&nbsp;<b style="color:${cc}">${fmt(d.price)}</b>`
+      `<span style="color:rgba(255,255,255,0.88)">${escapeHtml(d.name)}</span>&nbsp;<b style="color:${cc}">${fmt(d.price)}</b>`
     ).join('<span style="color:rgba(255,255,255,0.25)"> · </span>')
     const extraTag = extra > 0 ? `<span style="color:${cc};opacity:0.55;font-style:italic"> +${extra} món</span>` : ''
     const isLast = i === catEntries.length - 1
 
     return `
       <div style="display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:${!isLast ? '1px solid rgba(255,255,255,0.07)' : 'none'}">
-        <span style="font-size:14px;font-weight:800;color:${cc};letter-spacing:0.06em;text-transform:uppercase;white-space:nowrap;flex-shrink:0">${catName.toUpperCase()}</span>
+        <span style="font-size:14px;font-weight:800;color:${cc};letter-spacing:0.06em;text-transform:uppercase;white-space:nowrap;flex-shrink:0">${escapeHtml(catName.toUpperCase())}</span>
         <div style="width:1px;height:18px;background:${cc}55;flex-shrink:0"></div>
         <div style="font-size:16px;flex:1;white-space:nowrap;overflow:hidden">${dishLine}${extraTag}</div>
       </div>`
@@ -138,9 +147,10 @@ function buildHTML(menu, dishes, orderCount, pal) {
       <div style="height:1px;flex:1;background:${pal.a1}2a"></div>
     </div>` : ''
 
-  const avatarHTML = posterAvatar
-    ? `<img src="${posterAvatar}" style="width:38px;height:38px;border-radius:50%;object-fit:cover;border:2px solid ${pal.a1}99;flex-shrink:0" />`
-    : `<div style="width:38px;height:38px;border-radius:50%;background:linear-gradient(135deg,${pal.a1},${pal.dark});display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:800;color:#fff;border:2px solid ${pal.a1}99;flex-shrink:0">${posterInitials}</div>`
+  const photoHTML = posterAvatar
+    ? `<div style="position:absolute;inset:0;border-radius:50%;border:2px solid ${pal.a1}99;background:url(&quot;${escapeHtml(posterAvatar)}&quot;) center/cover no-repeat"></div>`
+    : ''
+  const avatarHTML = `<div style="width:38px;height:38px;border-radius:50%;background:linear-gradient(135deg,${pal.a1},${pal.dark});display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:800;color:#fff;border:2px solid ${pal.a1}99;flex-shrink:0">${escapeHtml(posterInitials)}</div>${photoHTML}`
 
   const hatSVG = `<svg viewBox="0 0 20 16" xmlns="http://www.w3.org/2000/svg" style="position:absolute;top:-10px;right:-8px;width:18px;height:14px;transform:rotate(20deg);filter:drop-shadow(0 1px 2px rgba(0,0,0,0.9))"><ellipse cx="10" cy="9.5" rx="7" ry="2.8" fill="white"/><path d="M5 9.5 Q4.5 4 6.5 2 Q10 0 13.5 2 Q15.5 4 15 9.5 Z" fill="white"/><rect x="3" y="9" width="14" height="2.8" rx="1.4" fill="white"/><rect x="3" y="11.2" width="14" height="1.8" rx="0.9" fill="rgba(180,180,180,0.45)"/></svg>`
 
@@ -200,7 +210,7 @@ function buildHTML(menu, dishes, orderCount, pal) {
           ${hatSVG}
         </div>
         <div style="display:flex;flex-direction:column;gap:3px">
-          <div style="font-size:10px;color:rgba(255,255,255,0.5)">Mở bởi <span style="color:#fff;font-weight:700">${truncate(posterName, 24)}</span></div>
+          <div style="font-size:10px;color:rgba(255,255,255,0.5)">Mở bởi <span style="color:#fff;font-weight:700">${escapeHtml(truncate(posterName, 24))}</span></div>
           <div style="font-size:12px;color:${orderCount === 0 ? pal.a2 : pal.a1};font-weight:700">${orderMsg}</div>
         </div>
       </div>
@@ -231,15 +241,10 @@ export default async function handler(req, res) {
 
   if (!menu) { res.status(404).send('Not found'); return }
 
-  // Parse OCR
-  let dishes = [], isStructured = false
-  try {
-    const parsed = JSON.parse(menu.note)
-    if (parsed?.dishes?.length) { dishes = parsed.dishes; isStructured = true }
-  } catch { }
+  const dishes = menuDishes(menu.note)
 
   // No OCR + has image → use photo directly
-  if (!isStructured && menu.image_url) { res.redirect(307, menu.image_url); return }
+  if (!dishes.length && isMenuImage(menu.image_url)) { res.redirect(307, menu.image_url); return }
 
   const pal = getPalette()
   const orderCount = menu.orders?.length ?? 0
@@ -258,8 +263,12 @@ export default async function handler(req, res) {
 
   try {
     const page = await browser.newPage()
+    await page.setJavaScriptEnabled(false)
+    await page.setRequestInterception(true)
+    page.on('request', request => PAGE_ORIGINS.includes(originOf(request.url())) ? request.continue() : request.abort())
     await page.setViewport({ width: 1200, height: 630, deviceScaleFactor: 1 })
-    await page.setContent(html, { waitUntil: 'networkidle0' })
+    await page.setContent(html, { waitUntil: 'networkidle0', timeout: RENDER_TIMEOUT_MS })
+      .catch(error => { if (!(error instanceof TimeoutError)) throw error })
     const png = await page.screenshot({ type: 'png', clip: { x: 0, y: 0, width: 1200, height: 630 } })
 
     res.setHeader('Content-Type', 'image/png')

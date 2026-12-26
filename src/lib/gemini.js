@@ -26,10 +26,10 @@ export function compressImage(file, maxWidth = 1000, maxHeight = 1000, quality =
   })
 }
 
-export async function extractStructuredMenu(base64Image) {
+export async function extractStructuredMenu(base64Image, token) {
   const res = await fetch('/api/ocr', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
     body: JSON.stringify({ image: base64Image })
   })
   if (!res.ok) {
