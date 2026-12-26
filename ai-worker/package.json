@@ -12,11 +12,11 @@
     "test": "tsx --test test/*.test.ts",
     "dry-run": "wrangler deploy --dry-run"
   },
-  "dependencies": { "jose": "6.2.12" },
+  "dependencies": { "jose": "6.3.1" },
   "devDependencies": {
-    "@types/node": "26.6.4",
-    "tsx": "4.23.15",
+    "@types/node": "26.6.12",
+    "tsx": "4.23.16",
     "typescript": "7.1.2",
-    "wrangler": "4.147.0"
+    "wrangler": "4.177.0"
   }
 }

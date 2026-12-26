@@ -19,7 +19,7 @@ npm ci
 npx wrangler --version
 ```
 
-`npm ci` cài Wrangler theo lockfile của package, hiện là 4.147.0. Không cần cài Wrangler toàn máy. Nếu `npx` hỏi tải thêm Wrangler, kiểm lại thư mục và kết quả `npm ci` trước; không nâng lên `latest` giữa đợt Deploy.
+`npm ci` cài Wrangler theo lockfile của package, hiện là 4.177.0. Không cần cài Wrangler toàn máy. Nếu `npx` hỏi tải thêm Wrangler, kiểm lại thư mục và kết quả `npm ci` trước; không nâng lên `latest` giữa đợt Deploy.
 
 Chỉ để chạy local, copy `.dev.vars.example` sang `.dev.vars` khi file chưa tồn tại, rồi điền cấu hình local/test:
 
