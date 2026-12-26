@@ -1,15 +1,14 @@
-import { describe, it, expect, beforeEach, afterAll } from 'vitest'
+import { describe, it, expect, beforeEach } from 'vitest'
 import { asUser, admin } from '../helpers/client.js'
-import { cleanAll } from '../helpers/seed.js'
 
-const USER_A = 'user_test_A' // poster
-const USER_B = 'user_test_B' // member
+const USER_A = 'user_close_A' // poster
+const USER_B = 'user_close_B' // member
 
 let menu
 let orderByB
 
+// Phiên chốt không xoá được nên file này dùng user riêng, mỗi test tạo menu mới.
 beforeEach(async () => {
-  await cleanAll()
   await admin.from('profiles').insert([
     { id: USER_A, full_name: 'User A' },
     { id: USER_B, full_name: 'User B' },
@@ -28,10 +27,11 @@ beforeEach(async () => {
     .single()
   orderByB = o
   // Seed through the same invariant as the app: place the order before closing.
-  await admin.from('menus').update({ is_closed: true }).eq('id', menu.id)
+  const { error } = await asUser(USER_A).rpc('close_lunch_menu', {
+    p_menu_id: menu.id, p_expected_revision: 0, p_primary_user_id: null, p_allow_unassigned: true,
+  })
+  expect(error).toBeNull()
 })
-
-afterAll(() => cleanAll())
 
 describe('orders — insert khi menu đã chốt (is_closed = true)', () => {
   it('member không đặt món mới được', async () => {
