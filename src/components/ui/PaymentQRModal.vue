@@ -22,7 +22,7 @@ const emit = defineEmits(['close', 'paid'])
 const { user } = useUser()
 const own = computed(() => !!user.value?.id && props.order.user_id === user.value.id)
 const activeTab = ref('bank'), amount = ref(null), copiedField = ref(''), copyError = ref(''), downloadError = ref(''), downloading = ref(false)
-const qrError = ref(false), qrKey = ref(0), editingAmount = ref(false)
+const qrError = ref(false), qrKey = ref(0), editingAmount = ref(false), amountChange = ref('')
 let copyTimer, generation = 0
 const payInfo = computed(() => {
   const text = props.poster?.payment_info || ''
@@ -60,7 +60,7 @@ const qrUrl = computed(() => {
 })
 const momoDeepLink = computed(() => `https://nhantien.momo.vn/${encodeURIComponent(payInfo.value.momoPhone)}/${amount.value ?? ''}`)
 watch(() => props.order.id, () => {
-  generation++; amount.value = breakdown.value.total; editingAmount.value = false
+  generation++; amount.value = breakdown.value.total; editingAmount.value = false; amountChange.value = ''
   activeTab.value = hasBank.value ? 'bank' : 'momo'
   copyError.value = ''; copiedField.value = ''; downloadError.value = ''; downloading.value = false
 }, { immediate: true })
@@ -68,7 +68,12 @@ watch([hasBank, hasMomo], ([bank, momo]) => {
   if (activeTab.value === 'bank' && !bank && momo) activeTab.value = 'momo'
   else if (activeTab.value === 'momo' && !momo && bank) activeTab.value = 'bank'
 })
-watch(() => props.batch?.total, total => { if (props.batch) { amount.value = total; editingAmount.value = false } })
+// Chỉ báo khi giá đổi trên cùng các đơn, không báo khi người dùng tự chọn hoặc bỏ đơn trong trả gộp.
+watch([() => breakdown.value.total, () => props.order.id, () => props.batch?.count], ([total, id, count], [oldTotal, oldId, oldCount]) => {
+  if (total === oldTotal) return
+  amount.value = total; editingAmount.value = false
+  amountChange.value = id === oldId && count === oldCount ? `Số tiền vừa đổi: ${money(oldTotal)} → ${money(total)}. Kiểm tra lại trước khi chuyển.` : ''
+})
 watch([activeTab, amount, payInfo], () => { qrError.value = false; downloadError.value = '' })
 // iOS: tải file chỉ vào app Tệp. Share sheet có mục "Lưu hình ảnh" để vào Ảnh.
 // Dựng ảnh sẵn vì Safari/Chrome iOS chặn navigator.share nếu gọi sau một await dài trong lúc bấm.
@@ -135,6 +140,7 @@ async function downloadQr() {
   <component :is="inline ? InlineShell : AppDialog" :open="menu?.payment_mode!=='sponsored'" title="Chuyển tiền" @close="close">
     <div class="payment-dialog">
       <div class="payment-heading"><span v-if="!inline || batch" class="meta">{{ heading }}</span><strong class="payment-amount">{{ amount == null ? 'Chưa có số tiền' : money(amount) }}</strong><button v-if="breakdown.total != null" type="button" class="payment-text-action" :disabled="loading" @click="editingAmount=!editingAmount">{{ editingAmount ? 'Xong' : 'Sửa số tiền' }}</button></div>
+      <p v-if="amountChange" class="alert" role="alert">{{ amountChange }}</p>
       <div v-if="breakdown.total == null || editingAmount" class="field"><GlassInput :label="breakdown.total == null ? 'Số tiền đã thống nhất (đ)' : 'Số tiền chuyển (đ)'" inputmode="numeric" :model-value="amountText" :disabled="loading" placeholder="Nhập số tiền" @update:model-value="setAmountText" /></div>
       <template v-if="hasBank || hasMomo">
         <div class="payment-qr-area">
