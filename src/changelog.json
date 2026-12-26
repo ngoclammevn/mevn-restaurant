@@ -1,5 +1,11 @@
 [
   {
+    "date": "2026-12-26",
+    "changes": [
+      "Trang Thống kê tính đúng hơn: tiền đã chi gồm cả suất được mời, tỷ lệ đã thu chỉ tính đơn cần trả tiền, và ghi rõ bao nhiêu suất chưa có giá."
+    ]
+  },
+  {
     "date": "2026-11-30",
     "changes": [
       "Có nút Xóa đơn trong danh sách Mọi người đã đặt: xóa được đơn của bạn khi menu chưa chốt, đã chốt thì không xóa được."

@@ -75,6 +75,7 @@ const onlyMyMenus = ref(true)
 const statsLoading = ref(false)
 const statsError = ref('')
 const statsData = ref(null)
+let statsGeneration = 0
 
 const dateRangeInvalid = computed(() =>
   Boolean(startDate.value && endDate.value && startDate.value > endDate.value)
@@ -112,6 +113,7 @@ async function loadStats() {
     return
   }
   if (dateRangeInvalid.value) return
+  const current = ++statsGeneration
   statsLoading.value = true
   statsError.value = ''
   const { data, error } = await fetchStatistics({
@@ -119,6 +121,7 @@ async function loadStats() {
     endDate: endDate.value,
     onlyMyMenus: onlyMyMenus.value,
   })
+  if (current !== statsGeneration) return
   if (error) {
     statsError.value = 'Không tải được dữ liệu thống kê. Kiểm tra kết nối rồi thử lại.'
     statsLoading.value = false
@@ -367,11 +370,14 @@ watch([startDate, endDate, onlyMyMenus], () => {
                   <span class="finance-card__label">Tổng tiền đã chi</span>
                 </div>
                 <div class="finance-card__value">
-                  {{ fmtMoney(statsData.summary.totalAmount || 0) }}
+                  {{ fmtMoney(statsData.summary.vendorAmount) }}
                 </div>
                 <div class="finance-card__sub">
                   Chi mua <strong>{{ statsData.summary.totalOrders }}</strong> suất trên
                   <strong>{{ statsData.summary.totalMenus }}</strong> menu
+                  <template v-if="statsData.summary.unknownPriceCount">
+                    · chưa tính {{ statsData.summary.unknownPriceCount }} suất chưa có giá
+                  </template>
                 </div>
               </div>
 
@@ -384,7 +390,7 @@ watch([startDate, endDate, onlyMyMenus], () => {
                   {{ fmtMoney(statsData.summary.paidAmount || 0) }}
                 </div>
                 <div class="finance-card__sub">
-                  Đã thu <strong>{{ statsData.summary.paidOrders }}/{{ statsData.summary.totalOrders }}</strong> đơn
+                  Đã thu <strong>{{ statsData.summary.paidOrders }}/{{ statsData.summary.paidOrders + statsData.summary.unpaidOrders }}</strong> đơn
                   ({{ statsData.summary.paidRate }}%)
                 </div>
               </div>
@@ -410,7 +416,7 @@ watch([startDate, endDate, onlyMyMenus], () => {
                   <span class="eyebrow">Tiến độ thu hồi chi phí</span>
                   <span class="meta">
                     Đã thu <strong>{{ fmtMoney(statsData.summary.paidAmount || 0) }}</strong>
-                    / Đã chi <strong>{{ fmtMoney(statsData.summary.totalAmount || 0) }}</strong>
+                    / Cần thu <strong>{{ fmtMoney(statsData.summary.totalAmount || 0) }}</strong>
                     ({{ statsData.summary.amountCollectedRate }}%)
                   </span>
                 </div>
@@ -441,7 +447,7 @@ watch([startDate, endDate, onlyMyMenus], () => {
                   <span class="spacer" />
                   <span class="meta">
                     Đã thu: <strong>{{ fmtMoney(statsData.summary.paidAmount || 0) }}</strong>
-                    / Tổng: <strong>{{ fmtMoney(statsData.summary.totalAmount || 0) }}</strong>
+                    / Cần thu: <strong>{{ fmtMoney(statsData.summary.totalAmount || 0) }}</strong>
                   </span>
                 </div>
 
@@ -516,13 +522,13 @@ watch([startDate, endDate, onlyMyMenus], () => {
                     </div>
                     <div class="menu-stat-right">
                       <span class="menu-stat-amount">
-                        Chi: {{ fmtMoney(m.totalAmount || 0) }} · Thu: {{ fmtMoney(m.paidAmount || 0) }}
+                        Chi: {{ fmtMoney(m.vendorAmount) }} · Thu: {{ fmtMoney(m.paidAmount || 0) }}
                       </span>
                       <span
                         class="badge"
                         :class="m.unpaidOrders === 0 ? 'badge--paid' : 'badge--unpaid'"
                       >
-                        đã trả {{ m.paidOrders }}/{{ m.totalOrders }}
+                        {{ m.paidOrders + m.unpaidOrders || !m.totalOrders ? `đã trả ${m.paidOrders}/${m.paidOrders + m.unpaidOrders}` : 'Được mời' }}
                       </span>
                     </div>
                   </router-link>
