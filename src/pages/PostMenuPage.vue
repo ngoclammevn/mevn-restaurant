@@ -128,8 +128,6 @@ function choosePostMethod(index) {
 function changeSource(value) { if (posting.value) return; postSource.value=value; if (value === 'image' && !dishes.value?.length) dishes.value=null; else if (value === 'manual' && dishes.value===null) dishes.value=[] }
 function addDish() { dishes.value=[...(dishes.value || []),{name:'',price:null,available:true}]; nextTick(()=>document.getElementById(`post-dish-name-${dishes.value.length-1}`)?.focus()) }
 function removeDish(index) { dishes.value=dishes.value.filter((_,i)=>i!==index); priceDrafts.value={} }
-const missingPrices = computed(() => (dishes.value ?? []).flatMap((dish, index) => dish.needsPrice && dish.price == null ? [index] : []))
-const missingPriceText = computed(() => `Chưa đọc được giá của ${missingPrices.value.length} món trong ảnh. Nhập giá trước khi đăng; món miễn phí thì nhập 0.`)
 const formatDishPrice = value => value == null || value === '' ? '' : new Intl.NumberFormat('vi-VN').format(value)
 function dishPriceText(dish,index) { return Object.prototype.hasOwnProperty.call(priceDrafts.value,index) ? priceDrafts.value[index] : formatDishPrice(dish.price) }
 function setDishPrice(index,value) {
@@ -147,7 +145,6 @@ async function reviewMenu() {
   if (!imageFile.value && !note.value.trim() && dishes.value === null) formErrors.value.push({fieldId:'post-content', message:'Thêm ảnh hoặc nội dung menu.'})
   if (dishes.value !== null && (!dishes.value.length || dishes.value.some(d => !d.name?.trim()))) formErrors.value.push({fieldId:'post-content', message:'Thêm ít nhất một món có tên hợp lệ.'})
   if (dishes.value?.some(d => d.price != null && (typeof d.price !== 'number' || !Number.isFinite(d.price) || d.price < 0))) formErrors.value.push({fieldId:'post-content', message:'Giá món phải từ 0 đồng; giá chưa rõ có thể để trống.'})
-  if (missingPrices.value.length) formErrors.value.push({fieldId:`post-dish-price-${missingPrices.value[0]}`, message:missingPriceText.value})
   if (formErrors.value.length) { await nextTick(); errorSummary.value?.focus(); return }
   if (imageFile.value && useOcr.value && dishes.value === null) { await readImage(); return }
   showPreview.value = true
@@ -163,7 +160,7 @@ async function readImage() {
     const parsed = await Promise.race([extractStructuredMenu(compressed), new Promise((_, reject) => { timeout = setTimeout(() => reject(new Error('timeout')), 35000) })])
     if (current !== generation || user.value?.id !== account) return
     if (!parsed?.length) throw new Error('empty')
-    dishes.value = parsed.map(d => ({ ...d, price: d.price || null, needsPrice: !d.price, available: true })); priceDrafts.value={}
+    dishes.value = parsed.map(d => ({ ...d, price: d.price || null, priceUnread: !d.price, available: true })); priceDrafts.value={}
     await nextTick(); document.getElementById('post-content')?.focus()
   } catch { if (current === generation && user.value?.id === account) error.value = 'Chưa đọc được ảnh. Thử lại hoặc bỏ chọn đọc ảnh để đăng ảnh và nội dung chữ.' }
   finally { clearTimeout(timeout); if (current === generation && user.value?.id === account) { posting.value = false; status.value = '' } }
@@ -173,7 +170,7 @@ async function publishMenu() {
   const account = user.value.id, current = generation, requestedReminder=reminderAt.value
   posting.value = true; error.value = ''; status.value = imageFile.value ? 'Đang tải ảnh và đăng menu…' : 'Đang đăng menu…'
   try {
-    const result = await createMenu({ title:title.value, menu_date:menuDate.value, restaurant_id:restaurantId.value || null, note:dishes.value !== null ? serializeMenu(dishes.value.map(({needsPrice, ...dish}) => dish), note.value.trim()) : note.value.trim() || null, imageFile:imageFile.value,payment_mode:paymentMode.value,sponsor_reason:sponsorReason.value.trim() || null })
+    const result = await createMenu({ title:title.value, menu_date:menuDate.value, restaurant_id:restaurantId.value || null, note:dishes.value !== null ? serializeMenu(dishes.value.map(({priceUnread, ...dish}) => dish), note.value.trim()) : note.value.trim() || null, imageFile:imageFile.value,payment_mode:paymentMode.value,sponsor_reason:sponsorReason.value.trim() || null })
     if (current !== generation || user.value?.id !== account) return
     if (result.error || !result.data?.id) throw result.error || new Error('missing_menu')
     createdId.value = result.data.id; showPreview.value = false; ready = false;notificationWarning.value=''
@@ -222,13 +219,13 @@ async function copyLink() {
                 <div v-if="imageFile && dishes===null" class="ocr-option"><GlassSwitch v-model="useOcr" :disabled="posting" aria-label="Đọc danh sách món trước khi đăng" /><span>Đọc danh sách món trước khi đăng</span></div>
               </div>
               <p class="post-help">{{ postSource==='image' && dishes?.length ? 'Kiểm tra tên món và giá trước khi đăng.' : 'Tên món và giá bán. Giá chưa rõ có thể để trống.' }}</p>
-              <p v-if="missingPrices.length" class="field-error" role="status">{{ missingPriceText }}</p>
               <div class="post-dish-table">
                 <div class="post-dish-head" aria-hidden="true"><span>Tên món</span><span>Giá / suất (đồng)</span><span></span></div>
                 <div v-for="(dish,index) in dishes || []" :key="dish.id || index" class="post-edit-row">
                   <div class="field dish-name-field"><GlassInput :label="`Món ${index+1}`" :id="`post-dish-name-${index}`" v-model="dish.name" placeholder="Tên món" maxlength="240" :disabled="posting" /></div>
-                  <div class="field dish-price-field"><GlassInput :label="`Giá / suất · món ${index+1}`" :id="`post-dish-price-${index}`" :model-value="dishPriceText(dish,index)" :placeholder="dish.needsPrice ? 'Nhập giá' : 'Chưa rõ'" inputmode="numeric" autocomplete="off" :disabled="posting" @update:model-value="setDishPrice(index,$event)" @blur="finishDishPrice(index)" /></div>
+                  <div class="field dish-price-field"><GlassInput :label="`Giá / suất · món ${index+1}`" :id="`post-dish-price-${index}`" :model-value="dishPriceText(dish,index)" placeholder="Chưa rõ" :aria-describedby="dish.priceUnread && dish.price == null ? `post-dish-price-warning-${index}` : null" inputmode="numeric" autocomplete="off" :disabled="posting" @update:model-value="setDishPrice(index,$event)" @blur="finishDishPrice(index)" /></div>
                   <AppButton class="delete-row" variant="ghost" :disabled="posting" :aria-label="`Xóa món ${dish.name || index+1}`" @click="removeDish(index)">×</AppButton>
+                  <p v-if="dish.priceUnread && dish.price == null" :id="`post-dish-price-warning-${index}`" class="field-error dish-price-warning">Chưa đọc được giá trong ảnh. Để trống nếu chưa rõ, món miễn phí thì nhập 0.</p>
                 </div>
                 <div class="post-add-row"><AppButton id="post-add-row" variant="ghost" :disabled="posting" @click="addDish">+ Thêm món</AppButton></div>
               </div>
@@ -277,6 +274,7 @@ async function copyLink() {
 .post-edit-row .glass-input-host :deep(input) { min-height:46px; }
 .post-edit-row .delete-row { width:44px; height:44px; padding:0; font-size:25px; font-weight:500; border-color:transparent; color:var(--ink-soft); }
 .post-edit-row .delete-row:hover:not(:disabled) { color:var(--unpaid-ink,var(--accent)); background:var(--accent-soft); }
+.post-edit-row .dish-price-warning { grid-column:1 / -1; margin:0; }
 .post-add-row { border-top:1px solid var(--line); padding:10px 12px; }
 .post-add-row :deep(.btn) { color:var(--primary-ink); border-color:transparent; padding:8px 10px; }
 .post-upload { border:1px solid var(--line); border-radius:10px; background:var(--bg-tint); padding:18px; margin:18px 0; min-width:0; }

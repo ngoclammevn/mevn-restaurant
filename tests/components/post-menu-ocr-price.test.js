@@ -48,26 +48,39 @@ beforeEach(() => {
 })
 afterEach(() => { host?.unmount(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
 
-test('món ảnh không có giá: bắt nhập giá, 0đ nhập tay thì đăng được', async () => {
-  await readImage([{ name: 'Cơm gà', price: 45000 }, { name: 'Canh', price: 0 }, { name: 'Cá kho', price: null }])
-  expect(price(1).props['model-value']).toBe('')
-  expect(hostText(host.root)).toContain('Chưa đọc được giá của 2 món')
-  await submit()
-  expect(tag('preview-dialog').props.open).toBe(false)
-  expect(hostText(tag('error-summary'))).toContain('post-dish-price-1: Chưa đọc được giá của 2 món')
-
-  price(1).props['onUpdate:modelValue']('0'); price(2).props['onUpdate:modelValue']('30000'); await settle()
+const publish = async () => {
   await submit()
   expect(tag('preview-dialog').props.open).toBe(true)
   tag('preview-dialog').props.onPublish(); await settle()
-  expect(JSON.parse(state.created[0].note).dishes).toEqual([
-    { name: 'Cơm gà', price: 45000, available: true }, { name: 'Canh', price: 0, available: true }, { name: 'Cá kho', price: 30000, available: true },
+  return JSON.parse(state.created[0].note).dishes
+}
+const warned = () => [0, 1, 2].filter(index => find(node => node.props?.id === `post-dish-price-warning-${index}`))
+const parsed = [{ name: 'Cơm gà', price: 45000 }, { name: 'Canh', price: 0 }, { name: 'Cá theo thời giá', price: null }]
+
+test('món ảnh không rõ giá: cảnh báo cạnh món, vẫn đăng được và lưu giá trống', async () => {
+  await readImage(parsed)
+  expect(price(1).props['model-value']).toBe('')
+  expect(warned()).toEqual([1, 2])
+  expect(await publish()).toEqual([
+    { name: 'Cơm gà', price: 45000, available: true }, { name: 'Canh', price: null, available: true }, { name: 'Cá theo thời giá', price: null, available: true },
   ])
+})
+test('bữa được mời cũng đăng được khi món chưa rõ giá', async () => {
+  await readImage(parsed)
+  tag('sponsorship-field').props['onUpdate:modelValue']('sponsored'); await settle()
+  expect((await publish()).map(dish => dish.price)).toEqual([45000, null, null])
+  expect(state.created[0].payment_mode).toBe('sponsored')
+})
+test('nhập giá thì hết cảnh báo, 0đ nhập tay được giữ', async () => {
+  await readImage(parsed)
+  price(1).props['onUpdate:modelValue']('0'); price(2).props['onUpdate:modelValue']('30000'); await settle()
+  expect(warned()).toEqual([])
+  expect((await publish()).map(dish => dish.price)).toEqual([45000, 0, 30000])
 })
 test('món tự thêm bằng tay vẫn được để trống giá', async () => {
   await readImage([{ name: 'Cơm gà', price: 45000 }])
   find(node => node.props?.id === 'post-add-row').props.onClick(); await settle()
   find(node => node.props?.id === 'post-dish-name-1').props['onUpdate:modelValue']('Trà đá'); await settle()
-  await submit()
-  expect(tag('preview-dialog').props.open).toBe(true)
+  expect(warned()).toEqual([])
+  expect((await publish()).at(-1)).toEqual({ name: 'Trà đá', price: null, available: true })
 })
