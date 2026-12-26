@@ -162,7 +162,11 @@ async function readImage() {
     if (!parsed?.length) throw new Error('empty')
     dishes.value = parsed.map(d => ({ ...d, available: true })); priceDrafts.value={}
     await nextTick(); document.getElementById('post-content')?.focus()
-  } catch { if (current === generation && user.value?.id === account) error.value = 'Chưa đọc được ảnh. Thử lại hoặc bỏ chọn đọc ảnh để đăng ảnh và nội dung chữ.' }
+  } catch (failure) {
+    if (current === generation && user.value?.id === account) error.value = failure.serverMessage
+      ? `${failure.serverMessage} Bạn cũng có thể bỏ chọn đọc ảnh để đăng ảnh và nội dung chữ.`
+      : 'Chưa đọc được ảnh. Thử lại hoặc bỏ chọn đọc ảnh để đăng ảnh và nội dung chữ.'
+  }
   finally { clearTimeout(timeout); if (current === generation && user.value?.id === account) { posting.value = false; status.value = '' } }
 }
 async function publishMenu() {

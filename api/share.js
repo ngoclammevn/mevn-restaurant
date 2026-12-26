@@ -2,7 +2,7 @@ import { createClient } from '@supabase/supabase-js'
 import fs from 'fs'
 import path from 'path'
 import { escapeHtml } from '../src/lib/autolink.js'
-import { menuDishes } from '../src/lib/menu.js'
+import { namedDishes } from '../src/lib/menu.js'
 
 const sb = createClient(
   process.env.VITE_SUPABASE_URL,
@@ -45,7 +45,7 @@ export default async function handler(req, res) {
 
   const posterName = menu.poster?.full_name ?? 'Unknown'
 
-  const dishes = menuDishes(menu.note)
+  const dishes = namedDishes(menu.note)
   const dishCount = dishes.length
   const dishNames = dishes.slice(0, 3).map(d => d.name).join(', ')
 
