@@ -2,7 +2,13 @@
   {
     "date": "2026-12-26",
     "changes": [
-      "Trang Thống kê tính đúng hơn: tiền đã chi gồm cả suất được mời, tỷ lệ đã thu chỉ tính đơn cần trả tiền, và ghi rõ bao nhiêu suất chưa có giá."
+      "Trang Thống kê tính đúng hơn: tiền đã chi gồm cả suất được mời, tỷ lệ đã thu chỉ tính đơn cần trả tiền, và ghi rõ bao nhiêu suất chưa có giá.",
+      "Mạng chập chờn lúc đặt cơm không còn tạo ra hai đơn khi bấm gửi lại.",
+      "Mã QR đang mở tự đổi theo giá mới và báo cho bạn biết.",
+      "Món mà ảnh menu không rõ giá thì để trống và có cảnh báo cạnh món, không còn thành 0đ.",
+      "Khi chưa đọc được ảnh menu, trang Đăng menu báo rõ lý do.",
+      "Xem trước link menu không còn mất danh sách món khi có một món trống tên.",
+      "Tên hiển thị bạn tự sửa trong Hồ sơ không còn bị đổi lại khi mở app."
     ]
   },
   {
