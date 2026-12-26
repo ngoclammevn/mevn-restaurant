@@ -35,6 +35,6 @@ test('sponsored orders count as spending but not as money to collect, and unpric
     {id:'normal',menu_date:'2026-11-02',poster_id:'user_a',note,orders:[order('n1','Cơm gà',true),order('n2','Món lạ',false)]},
   ]
   const {data}=await useDashboard().fetchStatistics()
-  expect(data.summary).toMatchObject({totalOrders:4,paidOrders:1,unpaidOrders:1,paidRate:50,vendorAmount:105000,totalAmount:35000,paidAmount:35000,amountCollectedRate:100,unknownPriceCount:1})
+  expect(data.summary).toMatchObject({totalOrders:4,paidOrders:1,unpaidOrders:1,paidRate:50,vendorAmount:105000,totalAmount:35000,paidAmount:35000,amountCollectedRate:100,unknownPriceCount:1,unpaidUnpricedCount:1})
   expect(data.byMenu.map(menu=>menu.vendorAmount)).toEqual([70000,35000])
 })

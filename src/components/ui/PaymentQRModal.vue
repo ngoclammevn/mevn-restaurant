@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed, watch, onUnmounted, h } from 'vue'
 import { useUser } from '@clerk/vue'
+import { useProfile } from '../../composables/useProfile'
 import AppButton from './AppButton.vue'
 import AppDialog from './AppDialog.vue'
 import GlassInput from './liquid/GlassInput.vue'
@@ -12,14 +13,14 @@ const props = defineProps({
   order: { type: Object, required: true }, poster: { type: Object, required: true },
   menuDate: { type: String, required: true }, menu: { type: Object },
   loading: Boolean, error: { type: String, default: '' }, inline: Boolean,
-  // batch: trả gộp nhiều đơn { total, count, from, to, dates } — thay số tiền, nội dung CK và tiêu đề ảnh.
+  // batch: trả gộp nhiều đơn { total, count, from, to, dates, selected } — thay số tiền, nội dung CK và tiêu đề ảnh.
   batch: { type: Object, default: null },
 })
 // inline: hiện thẳng trong trang/popup khác, khỏi mở thêm một hộp thoại chồng lên.
 const InlineShell = (_, { slots }) => h('div', { class: 'payment-inline' }, [slots.default?.(), slots.footer?.()])
 InlineShell.props = ['open', 'title']
 const emit = defineEmits(['close', 'paid'])
-const { user } = useUser()
+const { user } = useUser(), { currentProfile } = useProfile()
 const own = computed(() => !!user.value?.id && props.order.user_id === user.value.id)
 const activeTab = ref('bank'), amount = ref(null), copiedField = ref(''), copyError = ref(''), downloadError = ref(''), downloading = ref(false)
 const qrError = ref(false), qrKey = ref(0), editingAmount = ref(false), amountChange = ref('')
@@ -46,11 +47,21 @@ function setAmountText(text) {
   const digits = String(text ?? '').replace(/[^0-9]/g, '')
   amount.value = digits ? Math.min(Number(digits), 100000000) : null
 }
+const plainText = text => String(text || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, value => value === 'Đ' ? 'D' : 'd').replace(/[^A-Za-z0-9]+/g, ' ').trim()
+// VietQR chỉ đưa 40 ký tự đầu vào mã: rút gọn tên (giữ phần cuối là tên gọi) để không mất ngày.
+// Trả gộp liệt kê từng ngày (ddmm) để người nhận đối chiếu; không đủ chỗ thì ghi ngày đầu "den" ngày cuối.
+const MEMO_LENGTH = 40
 const memo = computed(() => {
-  const name = String(user.value?.fullName || [user.value?.firstName, user.value?.lastName].filter(Boolean).join(' ')).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, value => value === 'Đ' ? 'D' : 'd').replace(/\s+/g, ' ').trim()
-  // Liệt kê từng ngày (ddmm) để người nhận đối chiếu; ngân hàng bỏ dấu "/" "-" nên dạng khoảng thành dãy số khó đọc.
-  if (props.batch) return `${name} tra com ${props.batch.dates.map(date => dayMonth(date).replace('/', '')).join(' ')}`.trim()
-  return `${name} chuyen tien com ${dayMonth(props.menuDate)}`.trim()
+  let name = [currentProfile.value?.full_name, user.value?.fullName, `${user.value?.firstName || ''} ${user.value?.lastName || ''}`].map(plainText).find(text => /[a-z]/i.test(text)) || ''
+  let detail = `chuyen tien com ${dayMonth(props.menuDate)}`
+  if (props.batch) {
+    const days = props.batch.dates.map(date => dayMonth(date).replace('/', ''))
+    detail = `tra com ${days.join(' ')}`
+    if (days.length > 3 && name.length + detail.length >= MEMO_LENGTH) detail = `tra com ${days[0]} den ${days.at(-1)}`
+  }
+  const room = MEMO_LENGTH - 1 - detail.length
+  while (name.length > room && name.includes(' ')) name = name.slice(name.indexOf(' ') + 1)
+  return `${name.slice(0, room)} ${detail}`.trim()
 })
 const qrUrl = computed(() => {
   const bank = activeTab.value === 'momo' ? '971025' : payInfo.value.bankId
@@ -69,10 +80,10 @@ watch([hasBank, hasMomo], ([bank, momo]) => {
   else if (activeTab.value === 'momo' && !momo && bank) activeTab.value = 'bank'
 })
 // Chỉ báo khi giá đổi trên cùng các đơn, không báo khi người dùng tự chọn hoặc bỏ đơn trong trả gộp.
-watch([() => breakdown.value.total, () => props.order.id, () => props.batch?.count], ([total, id, count], [oldTotal, oldId, oldCount]) => {
+watch([() => breakdown.value.total, () => props.order.id, () => props.batch?.selected], ([total, id, selected], [oldTotal, oldId, oldSelected]) => {
   if (total === oldTotal) return
   amount.value = total; editingAmount.value = false
-  amountChange.value = id === oldId && count === oldCount ? `Số tiền vừa đổi: ${money(oldTotal)} → ${money(total)}. Kiểm tra lại trước khi chuyển.` : ''
+  amountChange.value = id === oldId && selected === oldSelected ? `Số tiền vừa đổi: ${money(oldTotal)} → ${money(total)}. Kiểm tra lại trước khi chuyển.` : ''
 })
 watch([activeTab, amount, payInfo], () => { qrError.value = false; downloadError.value = '' })
 // iOS: tải file chỉ vào app Tệp. Share sheet có mục "Lưu hình ảnh" để vào Ảnh.

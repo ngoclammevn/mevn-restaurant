@@ -5,6 +5,8 @@ import { ref, computed, watch, onUnmounted } from 'vue'
 import { useUser } from '@clerk/vue'
 import { usePickup } from '../composables/usePickup'
 import { choosePickupCandidate } from '../../shared/pickup.js'
+import { orderSettlement } from '../../shared/lunch-finance.js'
+import { menuDishes } from '../lib/menu'
 import PickupPreferenceForm from './PickupPreferenceForm.vue'
 import { AppDialog, AppButton } from './ui'
 const props=defineProps({open:Boolean,menu:Object,busy:Boolean,error:String})
@@ -14,6 +16,8 @@ const candidates=ref([]),primary=ref(''),backup=ref(''),loading=ref(false),loadE
 const completedPickup=ref(null),manualDelivery=ref(false)
 const eligible=computed(()=>candidates.value.filter(row=>row.available && row.phone_e164))
 const selectedCandidate=computed(()=>eligible.value.find(row=>row.user_id===primary.value) || null)
+// Menu chữ không có chỗ điền giá nên không nhắc.
+const unpricedCount=computed(()=>menuDishes(props.menu).length ? (props.menu.orders || []).filter(order=>orderSettlement(props.menu,order).vendorAmount==null).length : 0)
 let generation=0
 async function load(){
   const current=++generation,uid=user.value?.id
@@ -41,6 +45,7 @@ function confirm(){if((!primary.value && !manualDelivery.value) || (primary.valu
 <template>
   <AppDialog :open="open" title="Chốt đơn" @close="!busy && emit('close')">
     <div class="stack"><p>Chốt đơn và chọn người sẽ đến lấy cơm nhé.</p>
+      <p v-if="unpricedCount" class="alert">Còn {{ unpricedCount }} đơn chưa có giá. Điền giá trước khi chốt, vì chốt rồi thì phải mở lại menu mới sửa được giá.</p>
       <p v-if="loading" role="status" class="meta">Đang xem ai lấy cơm được…</p>
       <p v-if="loadError" class="alert" role="alert">{{ loadError }} <button type="button" @click="load">Thử lại</button></p>
       <template v-if="!loading && !loadError">

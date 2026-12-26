@@ -405,6 +405,9 @@ watch([startDate, endDate, onlyMyMenus], () => {
                 </div>
                 <div class="finance-card__sub">
                   Còn <strong>{{ statsData.summary.unpaidOrders }}</strong> đơn chưa chuyển khoản
+                  <template v-if="statsData.summary.unpaidUnpricedCount">
+                    · chưa tính {{ statsData.summary.unpaidUnpricedCount }} đơn chưa có giá
+                  </template>
                 </div>
               </div>
             </div>
@@ -418,6 +421,9 @@ watch([startDate, endDate, onlyMyMenus], () => {
                     Đã thu <strong>{{ fmtMoney(statsData.summary.paidAmount || 0) }}</strong>
                     / Cần thu <strong>{{ fmtMoney(statsData.summary.totalAmount || 0) }}</strong>
                     ({{ statsData.summary.amountCollectedRate }}%)
+                    <template v-if="statsData.summary.unpaidUnpricedCount">
+                      · chưa tính {{ statsData.summary.unpaidUnpricedCount }} đơn chưa có giá
+                    </template>
                   </span>
                 </div>
                 <div class="progress-track">

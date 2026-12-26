@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { mountHost, hostFind, hostText } from '../helpers/vue-host.js'
-const state = vi.hoisted(() => ({ parsed: [], created: [] }))
+const state = vi.hoisted(() => ({ parsed: [], created: [], query: {}, old: null }))
 vi.mock('@clerk/vue', async () => { const { ref } = await import('vue'); return { useUser: () => ({ user: ref({ id: 'me', fullName: 'Me' }) }), useSession: () => ({ session: ref({ getToken: async () => 't' }) }) } })
-vi.mock('vue-router', () => ({ useRoute: () => ({ query: {} }) }))
+vi.mock('vue-router', () => ({ useRoute: () => ({ query: state.query }) }))
 vi.mock('../../src/lib/supabase', () => ({ useSupabaseClient: () => ({}) }))
 vi.mock('../../src/lib/gemini', () => ({ compressImage: async () => 'data:', extractStructuredMenu: async () => state.parsed }))
-vi.mock('../../src/composables/useMenus', () => ({ useMenus: () => ({ createMenu: async menu => { state.created.push(menu); return { data: null, error: new Error('dừng ở form') } }, getMenu: async () => ({}) }) }))
+vi.mock('../../src/composables/useMenus', () => ({ useMenus: () => ({ createMenu: async menu => { state.created.push(menu); return { data: null, error: new Error('dừng ở form') } }, getMenu: async () => ({ data: state.old }) }) }))
 vi.mock('../../src/composables/useCatalog', () => ({ useCatalog: () => ({ listDishes: async () => ({ data: [] }) }) }))
 vi.mock('../../src/composables/useSlackNotifications', () => ({ useSlackNotifications: () => ({ states: { value: {} }, publishMenu: async () => {} }) }))
 const stub = vi.hoisted(() => name => async () => { const { h } = await import('vue'); return { default: (_props, { attrs }) => h(name, attrs) } })
@@ -40,7 +40,7 @@ async function readImage(parsed) {
   find(node => String(node.props?.class).includes('read-image')).props.onClick(); await settle()
 }
 beforeEach(() => {
-  state.created.length = 0
+  state.created.length = 0; state.query = {}
   vi.stubGlobal('sessionStorage', { getItem: () => null, setItem() {}, removeItem() {} })
   vi.stubGlobal('document', { getElementById: () => null, activeElement: null })
   vi.stubGlobal('FileReader', class { readAsDataURL() {} })
@@ -83,4 +83,18 @@ test('món tự thêm bằng tay vẫn được để trống giá', async () =>
   find(node => node.props?.id === 'post-dish-name-1').props['onUpdate:modelValue']('Trà đá'); await settle()
   expect(warned()).toEqual([])
   expect((await publish()).at(-1)).toEqual({ name: 'Trà đá', price: null, available: true })
+})
+test('dùng lại menu cũ có món 0đ: để trống và cảnh báo, vẫn đăng được; nhập lại 0 cho món miễn phí', async () => {
+  state.query = { reuse: 'old' }
+  state.old = { id: 'old', restaurant_id: null, note: JSON.stringify({ notes: '', dishes: [{ name: 'Cơm gà', price: 45000 }, { name: 'Canh', price: 0 }, { name: 'Cá', price: null }] }) }
+  host = mountHost(PostMenuPage); await settle()
+  expect([0, 1, 2].map(index => price(index).props['model-value'])).toEqual(['45.000', '', ''])
+  expect(warned()).toEqual([1])
+  expect((await publish()).map(dish => dish.price)).toEqual([45000, null, null])
+  price(1).props['onUpdate:modelValue']('0'); await settle()
+  expect(warned()).toEqual([])
+  tag('preview-dialog').props.onPublish(); await settle()
+  expect(JSON.parse(state.created[1].note).dishes).toEqual([
+    { name: 'Cơm gà', price: 45000, available: true }, { name: 'Canh', price: 0, available: true }, { name: 'Cá', price: null, available: true },
+  ])
 })

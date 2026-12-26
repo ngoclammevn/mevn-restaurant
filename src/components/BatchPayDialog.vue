@@ -14,7 +14,7 @@ const selected = ref(new Set()), loading = ref(false), error = ref('')
 // Chỉ đặt lại lựa chọn khi mở cho người nhận khác; danh sách tải lại giữa chừng không xoá lựa chọn và lỗi.
 watch(() => props.group?.posterId, () => { selected.value = new Set(props.group?.priced.map(entry => entry.order.id)); error.value = '' }, { immediate: true })
 const chosen = computed(() => props.group?.priced.filter(entry => selected.value.has(entry.order.id)) ?? [])
-const summary = computed(() => chosen.value.length ? batchSummary(chosen.value) : null)
+const summary = computed(() => chosen.value.length ? { ...batchSummary(chosen.value), selected: selected.value } : null)
 const first = computed(() => chosen.value[0]?.order)
 const money = value => `${new Intl.NumberFormat('vi-VN').format(value)} đ`
 function toggle(id) {
@@ -32,7 +32,10 @@ async function paid() {
   for (const menuId of new Set(done.map(entry => entry.order.menu.id))) notifyOrderChanged(menuId)
   loading.value = false
   if (done.length === entries.length) emit('close')
-  else error.value = `Đã cập nhật ${done.length}/${entries.length} đơn. Bấm lại để thử các đơn còn lại.`
+  else {
+    selected.value = new Set(entries.filter(entry => !done.includes(entry)).map(entry => entry.order.id))
+    error.value = `Đã cập nhật ${done.length}/${entries.length} đơn. Bấm lại để thử các đơn còn lại.`
+  }
 }
 </script>
 <template>

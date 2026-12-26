@@ -183,6 +183,7 @@ export function useDashboard() {
     let unpaidOrders = 0
     let vendorAmount = 0 // Tổng tiền đã chi (giá quán của mọi suất đã biết giá, gồm cả suất được mời)
     let unknownPriceCount = 0
+    let unpaidUnpricedCount = 0
     let totalAmount = 0 // Tổng tiền cần thu (không gồm suất được mời)
     let paidAmount = 0  // Tổng tiền đã thu (các đơn đã chuyển khoản)
     let unpaidAmount = 0 // Tổng tiền chưa thu (các đơn chưa chuyển khoản)
@@ -227,7 +228,7 @@ export function useDashboard() {
           } else {
             unpaidAmount += price
           }
-        }
+        } else if (isOutstanding(menu,o)) unpaidUnpricedCount++
 
         // Member stats
         const mEntry = memberMap.get(o.user_id) ?? {
@@ -314,6 +315,7 @@ export function useDashboard() {
           uniqueMembers: memberMap.size,
           vendorAmount,
           unknownPriceCount,
+          unpaidUnpricedCount,
           totalAmount,
           paidAmount,
           unpaidAmount,

@@ -8,7 +8,11 @@
       "Món mà ảnh menu không rõ giá thì để trống và có cảnh báo cạnh món, không còn thành 0đ.",
       "Khi chưa đọc được ảnh menu, trang Đăng menu báo rõ lý do.",
       "Xem trước link menu không còn mất danh sách món khi có một món trống tên.",
-      "Tên hiển thị bạn tự sửa trong Hồ sơ không còn bị đổi lại khi mở app."
+      "Tên hiển thị bạn tự sửa trong Hồ sơ không còn bị đổi lại khi mở app.",
+      "Nội dung chuyển khoản trong mã QR dùng tên hiển thị của bạn; tên dài hoặc trả gộp nhiều ngày được rút gọn để không mất ngày.",
+      "Trả gộp báo cho bạn biết khi số tiền đổi vì một món vừa bị bỏ giá.",
+      "Dùng lại menu cũ có món 0đ thì ô giá để trống kèm cảnh báo; món miễn phí thì nhập lại 0.",
+      "Trang Thống kê ghi rõ còn bao nhiêu đơn chưa trả mà chưa có giá, hộp Chốt đơn cũng nhắc điền giá trước."
     ]
   },
   {

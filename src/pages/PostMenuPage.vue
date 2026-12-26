@@ -95,7 +95,7 @@ async function reuse(id) {
     const parsed = parseMenuNote(menu.note)
     note.value = parsed?.notes ?? menu.note ?? ''
     postMode.value = parsed ? 'structured' : 'plain'
-    dishes.value = parsed ? menuDishes(menu).map(({id, menu_id, position, ...dish}) => ({...dish, available:true})) : null
+    dishes.value = parsed ? menuDishes(menu).map(({id, menu_id, position, ...dish}) => ({...dish, price:dish.price || null, priceUnread:dish.price === 0, available:true})) : null
     if (menu.image_url) {
       const request = new AbortController(); reuseController = request
       const timeout = setTimeout(() => request.abort(), 10000)
@@ -229,7 +229,7 @@ async function copyLink() {
                   <div class="field dish-name-field"><GlassInput :label="`Món ${index+1}`" :id="`post-dish-name-${index}`" v-model="dish.name" placeholder="Tên món" maxlength="240" :disabled="posting" /></div>
                   <div class="field dish-price-field"><GlassInput :label="`Giá / suất · món ${index+1}`" :id="`post-dish-price-${index}`" :model-value="dishPriceText(dish,index)" placeholder="Chưa rõ" :aria-describedby="dish.priceUnread && dish.price == null ? `post-dish-price-warning-${index}` : null" inputmode="numeric" autocomplete="off" :disabled="posting" @update:model-value="setDishPrice(index,$event)" @blur="finishDishPrice(index)" /></div>
                   <AppButton class="delete-row" variant="ghost" :disabled="posting" :aria-label="`Xóa món ${dish.name || index+1}`" @click="removeDish(index)">×</AppButton>
-                  <p v-if="dish.priceUnread && dish.price == null" :id="`post-dish-price-warning-${index}`" class="field-error dish-price-warning">Chưa đọc được giá trong ảnh. Để trống nếu chưa rõ, món miễn phí thì nhập 0.</p>
+                  <p v-if="dish.priceUnread && dish.price == null" :id="`post-dish-price-warning-${index}`" class="field-error dish-price-warning">Món này chưa có giá. Để trống nếu chưa rõ, món miễn phí thì nhập 0.</p>
                 </div>
                 <div class="post-add-row"><AppButton id="post-add-row" variant="ghost" :disabled="posting" @click="addDish">+ Thêm món</AppButton></div>
               </div>

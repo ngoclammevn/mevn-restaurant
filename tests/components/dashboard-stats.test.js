@@ -26,3 +26,10 @@ test('a sponsored menu is labelled instead of showing nobody paid',async()=>{
   const text=hostText(host.root)
   expect(text).toContain('Được mời');expect(text).toContain('1/2 đơn');expect(text).toContain('chưa tính 2 suất chưa có giá')
 })
+test('both collection figures say when unpaid orders still have no price',async()=>{
+  host=mountHost(DashboardPage);await openStats()
+  calls[0](stats({totalOrders:3,paidOrders:1,unpaidOrders:2,paidAmount:35000,totalAmount:35000,amountCollectedRate:100,unpaidUnpricedCount:2}));await settle()
+  const text=hostText(host.root).replace(/\s+/g,' ')
+  expect(text).toMatch(/\(100%\) · chưa tính 2 đơn chưa có giá/)
+  expect(text).toMatch(/Còn 2 đơn chưa chuyển khoản · chưa tính 2 đơn chưa có giá/)
+})
