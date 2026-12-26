@@ -5,7 +5,7 @@ import GlassSwitch from '../components/ui/liquid/GlassSwitch.vue'
 import GlassInput from '../components/ui/liquid/GlassInput.vue'
 import GlassSegmented from '../components/ui/liquid/GlassSegmented.vue'
 import { ref, computed, watch, nextTick, onUnmounted } from 'vue'
-import { useUser } from '@clerk/vue'
+import { useUser, useSession } from '@clerk/vue'
 import { useRoute } from 'vue-router'
 import { useMenus } from '../composables/useMenus'
 import { useCatalog } from '../composables/useCatalog'
@@ -20,7 +20,7 @@ import SlackDeliveryStatus from '../components/SlackDeliveryStatus.vue'
 import { useSlackNotifications } from '../composables/useSlackNotifications'
 import { useSupabaseClient } from '../lib/supabase'
 import { AppButton, PageHeader, FileUpload, SignInModal, FormErrorSummary } from '../components/ui'
-const { user } = useUser()
+const { user } = useUser(), { session } = useSession()
 const route = useRoute()
 const { createMenu, getMenu } = useMenus()
 const { listDishes } = useCatalog()
@@ -157,7 +157,7 @@ async function readImage() {
   let timeout
   try {
     const compressed = await compressImage(imageFile.value)
-    const parsed = await Promise.race([extractStructuredMenu(compressed), new Promise((_, reject) => { timeout = setTimeout(() => reject(new Error('timeout')), 35000) })])
+    const parsed = await Promise.race([session.value?.getToken().then(token => extractStructuredMenu(compressed, token)), new Promise((_, reject) => { timeout = setTimeout(() => reject(new Error('timeout')), 35000) })])
     if (current !== generation || user.value?.id !== account) return
     if (!parsed?.length) throw new Error('empty')
     dishes.value = parsed.map(d => ({ ...d, price: d.price || null, priceUnread: !d.price, available: true })); priceDrafts.value={}

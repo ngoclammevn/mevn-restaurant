@@ -2,8 +2,8 @@
 // XSS-safe: the WHOLE string is HTML-escaped first, then escaped URLs are wrapped
 // in <a> tags. The only HTML we ever emit is anchor tags we build ourselves.
 
-function escapeHtml(s) {
-  return s
+export function escapeHtml(s) {
+  return String(s ?? '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')

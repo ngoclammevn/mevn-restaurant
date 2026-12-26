@@ -1,19 +1,13 @@
 import { createClient } from '@supabase/supabase-js'
 import fs from 'fs'
 import path from 'path'
+import { escapeHtml } from '../src/lib/autolink.js'
+import { menuDishes } from '../src/lib/menu.js'
 
 const sb = createClient(
   process.env.VITE_SUPABASE_URL,
   process.env.VITE_SUPABASE_PUBLISHABLE_KEY
 )
-
-function escapeHtml(str) {
-  return String(str ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/"/g, '&quot;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-}
 
 function formatDate(dateStr) {
   const d = new Date(dateStr)
@@ -51,16 +45,9 @@ export default async function handler(req, res) {
 
   const posterName = menu.poster?.full_name ?? 'Unknown'
 
-  // Parse OCR dishes from note JSON
-  let dishCount = 0
-  let dishNames = ''
-  try {
-    const parsed = JSON.parse(menu.note)
-    if (parsed?.dishes?.length) {
-      dishCount = parsed.dishes.length
-      dishNames = parsed.dishes.slice(0, 3).map(d => d.name).join(', ')
-    }
-  } catch {}
+  const dishes = menuDishes(menu.note)
+  const dishCount = dishes.length
+  const dishNames = dishes.slice(0, 3).map(d => d.name).join(', ')
 
   const orderCount = menu.orders?.length ?? 0
   const dateStr = formatDate(menu.menu_date)
@@ -108,7 +95,7 @@ export default async function handler(req, res) {
   html = html.replace(/<title>.*?<\/title>/gi, '')
 
   // Inject meta tags inside the head tag
-  html = html.replace('</head>', `${metaTags}\n</head>`)
+  html = html.replace('</head>', () => `${metaTags}\n</head>`)
 
   res.setHeader('Content-Type', 'text/html; charset=utf-8')
   res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=60')
