@@ -1,10 +1,20 @@
 import { orderSettlement } from '../../shared/lunch-finance.js'
+const hasName = dish => typeof dish?.name === 'string' && dish.name.trim()
+
 export function parseMenuNote(note) {
   try {
     const value = JSON.parse(note)
-    if (!Array.isArray(value?.dishes) || !value.dishes.every(d => typeof d?.name === 'string' && d.name.trim())) return null
+    if (!Array.isArray(value?.dishes) || !value.dishes.every(hasName)) return null
     return value
   } catch { return null }
+}
+
+// Món trong note cho phần xem trước link: chỉ bỏ món thiếu tên, giữ các món còn lại.
+export function namedDishes(note) {
+  try {
+    const { dishes } = JSON.parse(note)
+    return Array.isArray(dishes) ? dishes.filter(hasName) : []
+  } catch { return [] }
 }
 
 export function normalizeMenu(menu) {
