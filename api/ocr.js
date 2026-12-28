@@ -85,6 +85,11 @@ function overHourlyLimit(member) {
   return false
 }
 
+// Trả lại lượt vừa tính khi dịch vụ đọc ảnh lỗi.
+function refundCall(member) {
+  recentCalls.get(member).pop()
+}
+
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     res.status(405).json({ error: 'Method not allowed' })
@@ -93,7 +98,7 @@ export default async function handler(req, res) {
 
   const apiKey = process.env.GEMINI_API_KEY
   if (!apiKey) {
-    res.status(500).json({ error: 'OCR service not configured' })
+    res.status(500).json({ error: 'Dịch vụ đọc ảnh chưa được cài đặt.' })
     return
   }
 
@@ -106,7 +111,7 @@ export default async function handler(req, res) {
     return
   }
   if (!member) {
-    res.status(401).json({ error: 'Hãy đăng nhập để đọc ảnh menu.' })
+    res.status(401).json({ error: 'Hãy đăng nhập để đọc ảnh menu. Nếu đã đăng nhập thì tải lại trang.' })
     return
   }
 
@@ -148,6 +153,7 @@ export default async function handler(req, res) {
 
     if (!response.ok) {
       console.error('ocr_provider_error', response.status)
+      if (response.status !== 400) refundCall(member)
       res.status(502).json({ error: 'Dịch vụ đọc ảnh đang lỗi, thử lại sau.' })
       return
     }
@@ -164,7 +170,7 @@ export default async function handler(req, res) {
   } catch (err) {
     clearTimeout(timeoutId)
     if (err.name === 'AbortError') {
-      res.status(504).json({ error: 'OCR quá thời gian (25 giây)' })
+      res.status(504).json({ error: 'Đọc ảnh quá 25 giây chưa xong, thử lại nhé.' })
     } else {
       console.error('ocr_failed', err.name)
       res.status(500).json({ error: 'Chưa đọc được món trong ảnh.' })

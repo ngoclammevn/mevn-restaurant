@@ -63,6 +63,13 @@ test('incomplete dishes still give an image and a share page',async()=>{
   state.menu=structured({length:3});expect((await call(share)).body).not.toContain('có 3 món')
   state.menu={...structured({length:3}),image_url:BUCKET+'a.jpg'};expect((await call(ogImage)).redirect).toBe(BUCKET+'a.jpg')
 })
+test('a dish without a name is left out and the others stay',async()=>{
+  for(const nameless of [{name:'',price:1000},{name:'  '},{price:1000},null]){
+    state.menu={...structured([dish,nameless,{name:'Canh chua',price:20000}]),image_url:BUCKET+'a.jpg'}
+    expect((await call(ogImage)).body).toBe('png');expect(state.html).toContain('Cơm gà');expect(state.html).toContain('Canh chua')
+    expect((await call(share)).body).toContain('có 2 món ngon nè! Cơm gà, Canh chua...')
+  }
+})
 test('a menu without dishes uses its photo',async()=>{
   state.menu=menu({image_url:BUCKET+'a.jpg'});expect((await call(ogImage)).redirect).toBe(BUCKET+'a.jpg')
   for(const image_url of ['https://other.example.test/storage/v1/object/public/menus/a.jpg','https://db.example.test/storage/v1/object/public/other/a.jpg',BUCKET+'../other/a.jpg','a.jpg']){

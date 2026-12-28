@@ -27,14 +27,14 @@ const coordination=ref(null),exportOpen=ref(false),exportMenu=ref(null)
 const props = defineProps({ initialWorkspace:{type:String,default:'today'}, initialTab:{type:String,default:'dish'}, todayOnly:Boolean })
 const { user, isSignedIn } = useUser(), route = useRoute()
 const { listPostedMenus, listPostedUnpaidOrders, getMenu, setMenuClosed, deleteMenu, updateMenu } = useMenus()
-const { listProfiles, createOrder } = useOrders()
+const { listProfiles, createOrder, settlePendingOrder } = useOrders()
 const presence = useAppPresence()
 const workspace = ref(props.initialWorkspace), menus = ref([]), menuCount = ref(null), loading = ref(false), error = ref(''), selectedId = ref(String(route.query.menu_id || '')), date = ref(todayInVN()), tab = ref('dish'), paidFilter = ref('all'), showSignIn = ref(false), busy = ref(''), copied = ref(''), editing = ref(null)
 const archiveFrom = ref(''), archiveTo = ref(''), archiveStatus = ref('all'), archiveSearch = ref('')
 const ledger = ref([]), ledgerCount = ref(null), ledgerLoading = ref(false), ledgerError = ref(''), period = ref('month'), selectedMonth = ref(todayInVN().slice(0,7)), loadedPeriod = ref('all'), loadedMonth = ref('')
-const profiles = ref([]), delegateOpen = ref(false), delegateError = ref(''), delegateBusy = ref(false)
+const profiles = ref([]), delegateOpen = ref(false), delegateError = ref(''), delegateBusy = ref(false), delegateDialog = ref(null)
 const dishDialog = ref(false), dish = ref(null), dishName = ref(''), dishPrice = ref(''), dishErrors = ref([]), dishErrorSummary = ref(null)
-let generation = 0, ledgerGeneration = 0, delegateGeneration = 0
+let generation = 0, ledgerGeneration = 0, delegateGeneration = 0, sentDelegate
 const activeMenu = computed(() => menus.value.find(menu => menu.id === selectedId.value) || menus.value[0] || null)
 const summary = computed(() => summarizeManagedMenu(activeMenu.value))
 const unpaidSummary = computed(() => summarizeManagedMenu({...activeMenu.value,orders:(activeMenu.value?.orders || []).filter(order=>isOutstanding(activeMenu.value,order))}))
@@ -203,11 +203,17 @@ async function delegate(payload) {
   const menu=activeMenu.value, account=user.value?.id, current=delegateGeneration
   if (!menu || menu.is_closed || delegateBusy.value) return
   if ((menu.orders || []).some(o=>o.user_id===payload.user_id)) { delegateError.value='Người này đã có đơn. Liên hệ chính họ để sửa đơn.'; return }
-  delegateBusy.value=true; delegateError.value=''
-  try { const result=await createOrder({menu_id:menu.id,...payload}); if(current!==delegateGeneration || user.value?.id!==account) return; if(result.error) throw result.error; delegateOpen.value=false; await refreshMenu(); presence.notifyOrderChanged(menu.id) }
+  delegateBusy.value=true; delegateError.value=''; sentDelegate=JSON.stringify(payload)
+  try { const result=await createOrder({menu_id:menu.id,...payload}); if(current!==delegateGeneration || user.value?.id!==account) return; if(result.error) { await refreshMenu(); throw result.error } delegateOpen.value=false; await refreshMenu(); presence.notifyOrderChanged(menu.id) }
   catch { if(current===delegateGeneration) delegateError.value='Chưa đặt được. Người nhận có thể vừa đặt hoặc menu vừa chốt. Bạn vẫn còn bản nháp.' }
   finally { if(current===delegateGeneration) delegateBusy.value=false }
 }
+// Đơn đặt hộ báo lỗi vì mất mạng nhưng menu tải lại đã có: coi như đặt xong; nếu đang nhập đơn khác thì giữ nguyên.
+watch([() => activeMenu.value?.orders, delegateBusy], ([orders]) => {
+  if (delegateBusy.value || !settlePendingOrder(orders)) return
+  if (JSON.stringify(delegateDialog.value?.payload) !== sentDelegate) { delegateError.value='Đơn bạn gửi trước đó đã được lưu.'; return }
+  delegateError.value=''; delegateOpen.value=false; presence.notifyOrderChanged(activeMenu.value.id)
+})
 async function savedEditor() { editing.value=null; await refreshMenu(); presence.notifyOrderChanged(activeMenu.value.id) }
 </script>
 <template><div class="manage-page"><PageHeader eyebrow="Menu bạn đăng" title="Quản lý" /><EmptyState v-if="!isSignedIn" title="Đăng nhập để quản lý menu"><AppButton @click="showSignIn=true">Đăng nhập</AppButton></EmptyState><template v-else><div class="workspace-tabs" role="group" aria-label="Khu quản lý"><button v-for="option in [{id:'today',name:'Hôm nay'},{id:'ledger',name:'Tiền chưa thu'},{id:'archive',name:'Menu đã đăng'}]" :key="option.id" type="button" :aria-pressed="workspace===option.id" :disabled="!!busy || delegateBusy || dishDialog || !!editing" @click="switchWorkspace(option.id)">{{ option.name }}</button></div><p v-if="error" class="alert" role="alert">{{ error }} <AppButton variant="ghost" @click="loadMenus()">Thử lại</AppButton></p>
@@ -233,7 +239,7 @@ async function savedEditor() { editing.value=null; await refreshMenu(); presence
     ]" />
   </div>
 </article><AppButton v-if="menusMore" variant="ghost" :loading="loading" @click="loadMenus(true)">Tải thêm menu</AppButton></template></template>
-<AppDialog :open="dishDialog" :title="dish ? 'Sửa món' : 'Thêm món'" @close="closeDish"><form id="manage-dish-form" class="stack" novalidate @submit.prevent="saveDish"><FormErrorSummary ref="dishErrorSummary" :errors="dishErrors" /><label class="field">Tên món<input id="manage-dish-name" v-model="dishName" class="input" :aria-invalid="dishErrors.some(e=>e.fieldId==='manage-dish-name')" maxlength="240" :readonly="!!orderedDish?.servings" :disabled="!!busy" /><span v-for="entry in dishErrors.filter(e=>e.fieldId==='manage-dish-name')" :key="entry.message" class="field-error">{{ entry.message }}</span></label><p v-if="orderedDish?.servings" class="meta">Món đã có người đặt. Giữ nguyên tên và liên kết; bạn có thể sửa giá hoặc báo hết món.</p><label class="field">Giá / suất (đồng)<input id="manage-dish-price" v-model="dishPrice" class="input" :aria-invalid="dishErrors.some(e=>e.fieldId==='manage-dish-price')" type="number" min="0" step="1" :disabled="!!busy" placeholder="Có thể để trống" /><span v-for="entry in dishErrors.filter(e=>e.fieldId==='manage-dish-price')" :key="entry.message" class="field-error">{{ entry.message }}</span></label><p class="meta">Trước khi chốt, tiền tính theo giá đang có trong menu.</p><p v-if="error" class="alert" role="alert">{{ error }}</p></form><template #footer><AppButton variant="ghost" :disabled="!!busy" @click="closeDish">Hủy</AppButton><AppButton type="submit" form="manage-dish-form" :loading="!!busy">{{ dish ? 'Lưu thay đổi' : 'Thêm món' }}</AppButton></template></AppDialog><OrderOnBehalfDialog :open="delegateOpen" :menu="activeMenu" :profiles="profiles" :busy="delegateBusy" :error="delegateError" @close="delegateOpen=false" @submit="delegate" /><LunchExportDialog :open="exportOpen" :menu="exportMenu" @close="exportOpen=false" /><SignInModal v-if="showSignIn" @close="showSignIn=false" /></div></template>
+<AppDialog :open="dishDialog" :title="dish ? 'Sửa món' : 'Thêm món'" @close="closeDish"><form id="manage-dish-form" class="stack" novalidate @submit.prevent="saveDish"><FormErrorSummary ref="dishErrorSummary" :errors="dishErrors" /><label class="field">Tên món<input id="manage-dish-name" v-model="dishName" class="input" :aria-invalid="dishErrors.some(e=>e.fieldId==='manage-dish-name')" maxlength="240" :readonly="!!orderedDish?.servings" :disabled="!!busy" /><span v-for="entry in dishErrors.filter(e=>e.fieldId==='manage-dish-name')" :key="entry.message" class="field-error">{{ entry.message }}</span></label><p v-if="orderedDish?.servings" class="meta">Món đã có người đặt. Giữ nguyên tên và liên kết; bạn có thể sửa giá hoặc báo hết món.</p><label class="field">Giá / suất (đồng)<input id="manage-dish-price" v-model="dishPrice" class="input" :aria-invalid="dishErrors.some(e=>e.fieldId==='manage-dish-price')" type="number" min="0" step="1" :disabled="!!busy" placeholder="Có thể để trống" /><span v-for="entry in dishErrors.filter(e=>e.fieldId==='manage-dish-price')" :key="entry.message" class="field-error">{{ entry.message }}</span></label><p class="meta">Trước khi chốt, tiền tính theo giá đang có trong menu.</p><p v-if="error" class="alert" role="alert">{{ error }}</p></form><template #footer><AppButton variant="ghost" :disabled="!!busy" @click="closeDish">Hủy</AppButton><AppButton type="submit" form="manage-dish-form" :loading="!!busy">{{ dish ? 'Lưu thay đổi' : 'Thêm món' }}</AppButton></template></AppDialog><OrderOnBehalfDialog ref="delegateDialog" :open="delegateOpen" :menu="activeMenu" :profiles="profiles" :busy="delegateBusy" :error="delegateError" @close="delegateOpen=false" @submit="delegate" /><LunchExportDialog :open="exportOpen" :menu="exportMenu" @close="exportOpen=false" /><SignInModal v-if="showSignIn" @close="showSignIn=false" /></div></template>
 <style scoped>
 .manage-page { min-width:0; }
 .manage-page :deep(.page-header) { margin-bottom:24px; }

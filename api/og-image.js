@@ -2,7 +2,7 @@ import { createClient } from '@supabase/supabase-js'
 import chromium from '@sparticuz/chromium-min'
 import puppeteer, { TimeoutError } from 'puppeteer-core'
 import { escapeHtml } from '../src/lib/autolink.js'
-import { menuDishes } from '../src/lib/menu.js'
+import { namedDishes } from '../src/lib/menu.js'
 
 const CLERK_IMAGES = 'https://img.clerk.com'
 const PAGE_ORIGINS = [CLERK_IMAGES, 'https://fonts.googleapis.com', 'https://fonts.gstatic.com']
@@ -241,7 +241,7 @@ export default async function handler(req, res) {
 
   if (!menu) { res.status(404).send('Not found'); return }
 
-  const dishes = menuDishes(menu.note)
+  const dishes = namedDishes(menu.note)
 
   // No OCR + has image → use photo directly
   if (!dishes.length && isMenuImage(menu.image_url)) { res.redirect(307, menu.image_url); return }

@@ -30,6 +30,9 @@ test('reading a photo needs a signed-in member',async()=>{
   for(const authorization of [undefined,'','Bearer ','Bearer undefined',`Basic ${member}`,`Bearer ${token({role:'anon'})}`,`Bearer ${token({sub:'user_x'})}`,`Bearer ${other}`])expect((await call(authorization)).status).toBe(401)
   expect(provider).not.toHaveBeenCalled()
 })
+test('a signed-out answer suggests reloading the page',async()=>{
+  expect((await call('Bearer null')).body.error).toContain('tải lại trang')
+})
 test('a missing image is a 400 and a provider error has a short message',async()=>{
   for(const image of [123,{},'',null])expect((await call(`Bearer ${member}`,image)).status).toBe(400)
   provider.mockResolvedValue(new Response('provider text 1234',{status:429}))
@@ -53,4 +56,16 @@ test('each member has an hourly allowance',async()=>{
     expect((await call(c)).status).toBe(200)
     vi.advanceTimersByTime(3600001);expect((await call(b)).status).toBe(200)
   }finally{vi.useRealTimers()}
+})
+test('a provider error gives the allowance back, a timeout or a refused photo does not',async()=>{
+  const repeat=async(sub,reply)=>{
+    const authorization=`Bearer ${token({sub})}`,statuses=[]
+    db.profiles.add(sub);db.verified.add(token({sub}));provider.mockImplementation(reply)
+    for(let count=0;count<11;count++)statuses.push((await call(authorization)).status)
+    return statuses
+  }
+  for(const status of [503,500,429])expect(new Set(await repeat(`user_${status}`,async()=>new Response('',{status})))).toEqual(new Set([502]))
+  expect((await repeat('user_slow',async()=>{throw new DOMException('aborted','AbortError')})).slice(-2)).toEqual([504,429])
+  expect((await repeat('user_refused',async()=>new Response('',{status:400}))).slice(-2)).toEqual([502,429])
+  expect((await repeat('user_503',async()=>Response.json({candidates:[{content:{parts:[{text:'{"dishes":[]}'}]}}]}))).slice(-2)).toEqual([200,429])
 })

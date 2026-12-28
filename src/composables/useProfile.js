@@ -13,10 +13,13 @@ export function useProfile() {
     if (currentProfile.value?.id !== id) currentProfile.value = null
   }, { immediate: true })
 
+  // Tên người dùng tự sửa trong Hồ sơ được giữ; chỉ lấy tên từ Clerk khi chưa có.
   async function ensureProfile() {
     const u = user.value, fields = providerProfileFields(u)
     if (!fields) return { error: new Error('not signed in') }
-    const { error } = await sb.from('profiles').upsert(fields, { onConflict: 'id' })
+    const saved = await sb.from('profiles').select('full_name').eq('id', u.id).maybeSingle()
+    if (saved.error || user.value?.id !== u.id) return { error: saved.error }
+    const { error } = await sb.from('profiles').upsert({ ...fields, full_name: saved.data?.full_name || fields.full_name }, { onConflict: 'id' })
     if (error || user.value?.id !== u.id) return { error }
     // An atomic invoker RPC fills only a missing default, never an existing choice.
     const preference = await sb.rpc('ensure_avatar_preferences', { p_default_mascot_id: defaultMascotForUser(u.id) })
